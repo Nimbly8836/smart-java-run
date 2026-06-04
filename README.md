@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # smart-java-run
 
 `smart-java-run` provides the `sjr` command for running Spring Boot jar applications from a project directory. It can detect Maven or Gradle projects, build jars, run in the foreground or as a daemon, stop a managed process, show status, and print the daemon log path.
@@ -114,3 +115,7 @@ run = "bundle exec ruby bin/sjr stop"
 [tasks.logs]
 run = "bundle exec ruby bin/sjr logs"
 ```
+=======
+# smart_java_run
+
+>>>>>>> b5c456cb0043cd141e04c2922b10743605e64ccb
