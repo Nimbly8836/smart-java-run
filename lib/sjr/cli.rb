@@ -224,7 +224,19 @@ module SJR
         start_watch_daemon(project, config) if watch_enabled?(options, config)
         0
       else
-        @dependencies.run_foreground(java_command, chdir: project.root, env: config.env)
+        if watch_enabled?(options, config)
+          command = resolve_watch_command(project, config)
+          @dependencies.with_foreground_watcher(
+            root: project.root,
+            command:,
+            paths: config.watch_paths,
+            interval: config.watch_interval
+          ) do
+            @dependencies.run_foreground(java_command, chdir: project.root, env: config.env)
+          end
+        else
+          @dependencies.run_foreground(java_command, chdir: project.root, env: config.env)
+        end
       end
     end
 
@@ -422,6 +434,22 @@ module SJR
       def run_watcher(root:, command:, paths:, interval:)
         SJR::Watcher.new(root:, command:, paths:, interval:).run
         0
+      end
+
+      def with_foreground_watcher(root:, command:, paths:, interval:)
+        stop = false
+        thread = Thread.new do
+          watcher = SJR::Watcher.new(root:, command:, paths:, interval:)
+          until stop
+            sleep interval
+            watcher.tick
+          end
+        end
+        yield
+      ensure
+        stop = true
+        thread&.kill
+        thread&.join
       end
     end
   end

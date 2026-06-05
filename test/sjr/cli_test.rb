@@ -262,6 +262,19 @@ class SJRCLITest < Minitest::Test
     end
   end
 
+
+  def test_start_watch_foreground_runs_foreground_with_watch
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      deps = FakeDependencies.new(root: dir)
+      result = run_cli(["start", "--foreground", "--watch"], start_dir: dir, deps:)
+
+      assert_equal 0, result.exit_code
+      assert_equal ["./mvnw", "compile", "-DskipTests"], deps.started_foreground_watch_command
+      assert_equal ["java", "-jar", deps.jar_path], deps.ran_foreground
+    end
+  end
+
   private
 
   Result = Struct.new(:exit_code, :stdout, :stderr, keyword_init: true)
@@ -287,7 +300,7 @@ class SJRCLITest < Minitest::Test
     attr_reader :jar_path, :manager, :jar_request, :jrebel_request, :command_request,
                 :ran_command, :ran_foreground, :ran_foreground_env, :build_skip_tests,
                 :watch_command_request, :watch_manager, :started_watcher_command,
-                :started_watcher_paths, :started_watcher_interval
+                :started_watcher_paths, :started_watcher_interval, :started_foreground_watch_command
 
     def initialize(root:, jar_available: true)
       @root = root
@@ -355,6 +368,11 @@ class SJRCLITest < Minitest::Test
       @started_watcher_paths = paths
       @started_watcher_interval = interval
       0
+    end
+
+    def with_foreground_watcher(root:, command:, paths:, interval:)
+      @started_foreground_watch_command = command
+      yield
     end
   end
 
