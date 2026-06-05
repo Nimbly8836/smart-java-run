@@ -89,4 +89,40 @@ class SJRConfigTest < Minitest::Test
       assert_nil config.jrebel_agent_path
     end
   end
+
+  def test_default_watch_config
+    config = SJR::Config.load(nil)
+
+    refute config.watch_enabled
+    assert_nil config.watch_command
+    assert_equal ["src/main/java", "src/main/resources"], config.watch_paths
+    assert_equal 1.0, config.watch_interval
+    assert_equal ".sjr/watch.pid", config.watch_pid_file
+    assert_equal ".sjr/watch.log", config.watch_log_file
+  end
+
+  def test_parses_watch_config
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "sjr.toml")
+      File.write(path, <<~TOML)
+        [watch]
+        enabled = true
+        command = "mvn compile"
+        paths = ["src/main/java", "config"]
+        interval = 0.5
+        pid_file = ".sjr/custom-watch.pid"
+        log_file = ".sjr/custom-watch.log"
+      TOML
+
+      config = SJR::Config.load(path)
+
+      assert_equal true, config.watch_enabled
+      assert_equal "mvn compile", config.watch_command
+      assert_equal ["src/main/java", "config"], config.watch_paths
+      assert_equal 0.5, config.watch_interval
+      assert_equal ".sjr/custom-watch.pid", config.watch_pid_file
+      assert_equal ".sjr/custom-watch.log", config.watch_log_file
+    end
+  end
+
 end

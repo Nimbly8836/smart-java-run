@@ -26,12 +26,20 @@ module SJR
       agent_path = ""
       # Example native agent path: "/Users/me/Library/Application Support/JetBrains/IntelliJIdea2026.1/plugins/jr-ide-idea/jrebel6/lib/libjrebel64.dylib"
 
+      [watch]
+      enabled = false
+      command = ""
+      paths = ["src/main/java", "src/main/resources"]
+      interval = 1.0
+      pid_file = ".sjr/watch.pid"
+      log_file = ".sjr/watch.log"
+
       [paths]
       pid_file = ".sjr/app.pid"
       log_file = ".sjr/app.log"
     TOML
 
-    DEFAULT_CONFIG_SECTIONS = %w[app run env jrebel paths].freeze
+    DEFAULT_CONFIG_SECTIONS = %w[app run env jrebel watch paths].freeze
     DEFAULT_CONFIG_ENTRIES = {
       "app" => [
         ["name", 'name = "app"'],
@@ -44,9 +52,14 @@ module SJR
         ["app_args", 'app_args = ""']
       ],
       "env" => [],
-      "jrebel" => [
+      "jrebel" => [["enabled", "enabled = false"]],
+      "watch" => [
         ["enabled", "enabled = false"],
-        ["agent_path", 'agent_path = ""']
+        ["command", 'command = ""'],
+        ["paths", 'paths = ["src/main/java", "src/main/resources"]'],
+        ["interval", "interval = 1.0"],
+        ["pid_file", 'pid_file = ".sjr/watch.pid"'],
+        ["log_file", 'log_file = ".sjr/watch.log"']
       ],
       "paths" => [
         ["pid_file", 'pid_file = ".sjr/app.pid"'],

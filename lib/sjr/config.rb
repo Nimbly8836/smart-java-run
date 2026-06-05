@@ -6,7 +6,8 @@ require "toml-rb"
 module SJR
   class Config
     attr_reader :app_name, :jar, :build, :skip_tests, :daemon, :profiles, :java_opts, :app_args, :env,
-                 :jrebel_enabled, :jrebel_agent_path, :pid_file, :log_file
+                 :jrebel_enabled, :jrebel_agent_path, :pid_file, :log_file,
+                 :watch_enabled, :watch_command, :watch_paths, :watch_interval, :watch_pid_file, :watch_log_file
 
     def self.load(path)
       data = path && File.exist?(path) ? TomlRB.load_file(path) : {}
@@ -19,6 +20,7 @@ module SJR
       env = data.fetch("env", {})
       jrebel = data.fetch("jrebel", {})
       paths = data.fetch("paths", {})
+      watch = data.fetch("watch", {})
 
       @app_name = value_or_default(app["name"], "app")
       @jar = optional_string(app["jar"])
@@ -33,6 +35,12 @@ module SJR
       @jrebel_agent_path = optional_string(jrebel["agent_path"])
       @pid_file = value_or_default(paths["pid_file"], ".sjr/app.pid")
       @log_file = value_or_default(paths["log_file"], ".sjr/app.log")
+      @watch_enabled = watch.fetch("enabled", false)
+      @watch_command = optional_string(watch["command"])
+      @watch_paths = array_or_default(watch["paths"], ["src/main/java", "src/main/resources"])
+      @watch_interval = numeric_or_default(watch["interval"], 1.0)
+      @watch_pid_file = value_or_default(watch["pid_file"], ".sjr/watch.pid")
+      @watch_log_file = value_or_default(watch["log_file"], ".sjr/watch.log")
     end
 
     private
@@ -52,6 +60,18 @@ module SJR
       return [] if value.nil? || value.to_s.empty?
 
       Shellwords.split(value.to_s)
+    end
+
+    def array_or_default(value, default)
+      return default if value.nil?
+
+      Array(value).map(&:to_s).reject(&:empty?)
+    end
+
+    def numeric_or_default(value, default)
+      return default if value.nil? || value.to_s.empty?
+
+      value.to_f
     end
 
     def stringify_env(env)
