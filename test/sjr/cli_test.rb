@@ -299,7 +299,7 @@ class SJRCLITest < Minitest::Test
   class FakeDependencies
     attr_reader :jar_path, :manager, :jar_request, :jrebel_request, :command_request,
                 :ran_command, :ran_foreground, :ran_foreground_env, :build_skip_tests,
-                :watch_command_request, :watch_manager, :started_watcher_command,
+                :watch_command_request, :started_watcher_command,
                 :started_watcher_paths, :started_watcher_interval, :started_foreground_watch_command
 
     def initialize(root:, jar_available: true)

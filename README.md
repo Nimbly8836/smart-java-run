@@ -19,9 +19,9 @@ bundle exec ruby bin/sjr start
 
 ```sh
 sjr init
-sjr start [--daemon|--foreground] [--jar PATH] [--profile NAME] [--jrebel]
+sjr start [--daemon|--foreground] [--jar PATH] [--profile NAME] [--jrebel] [--watch]
 sjr stop [--force]
-sjr restart [--jar PATH] [--profile NAME] [--jrebel]
+sjr restart [--jar PATH] [--profile NAME] [--jrebel] [--watch]
 sjr status
 sjr logs
 sjr update
@@ -62,6 +62,14 @@ enabled = false
 agent_path = ""
 # Example native agent path: "/Users/me/Library/Application Support/JetBrains/IntelliJIdea2026.1/plugins/jr-ide-idea/jrebel6/lib/libjrebel64.dylib"
 
+[watch]
+enabled = false
+command = ""
+paths = ["src/main/java", "src/main/resources"]
+interval = 1.0
+pid_file = ".sjr/watch.pid"
+log_file = ".sjr/watch.log"
+
 [paths]
 pid_file = ".sjr/app.pid"
 log_file = ".sjr/app.log"
@@ -96,6 +104,19 @@ Agent lookup order is:
 3. `JREBEL_HOME/jrebel.jar`
 4. `~/.jrebel/jrebel.jar`
 5. `~/jrebel/jrebel.jar`
+
+## Watch Auto Compile
+
+Use `--watch` or `[watch].enabled = true` with JRebel to compile changed sources automatically. JRebel reloads compiled classes; `sjr` does not reload `.java` files directly.
+
+When `[watch].command` is empty, `sjr` infers a compile command:
+
+- Maven wrapper: `./mvnw compile -DskipTests`
+- Maven: `mvn compile -DskipTests`
+- Gradle wrapper: `./gradlew classes -x test`
+- Gradle: `gradle classes -x test`
+
+Watcher output goes to `.sjr/watch.log` in daemon mode. Stop the watcher with `sjr stop`.
 
 ## Daemon Behavior
 
