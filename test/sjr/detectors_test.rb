@@ -139,6 +139,38 @@ class SJRDetectorsTest < Minitest::Test
     end
   end
 
+  def test_watch_command_uses_maven_wrapper
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "mvnw"), "#!/bin/sh\n")
+
+      assert_equal ["./mvnw", "compile", "-DskipTests"], SJR::Detectors.watch_command(root: dir)
+    end
+  end
+
+  def test_watch_command_uses_maven_without_skip_tests
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "pom.xml"), "<project />")
+
+      assert_equal ["mvn", "compile"], SJR::Detectors.watch_command(root: dir, skip_tests: false)
+    end
+  end
+
+  def test_watch_command_uses_gradle_wrapper
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "gradlew"), "#!/bin/sh\n")
+
+      assert_equal ["./gradlew", "classes", "-x", "test"], SJR::Detectors.watch_command(root: dir)
+    end
+  end
+
+  def test_watch_command_uses_gradle_build_file
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "build.gradle.kts"), "plugins {}\n")
+
+      assert_equal ["gradle", "classes", "-x", "test"], SJR::Detectors.watch_command(root: dir)
+    end
+  end
+
   private
 
   def write_jar(root, relative_path)
@@ -147,5 +179,4 @@ class SJRDetectorsTest < Minitest::Test
     File.write(path, "jar\n")
     File.expand_path(path)
   end
-
 end

@@ -35,6 +35,18 @@ module SJR
       nil
     end
 
+    def watch_command(root:, skip_tests: true)
+      return maven_compile_command("./mvnw", skip_tests:) if File.file?(File.join(root, "mvnw"))
+      return maven_compile_command("mvn", skip_tests:) if File.file?(File.join(root, "pom.xml"))
+      return gradle_classes_command("./gradlew", skip_tests:) if File.file?(File.join(root, "gradlew"))
+
+      if File.file?(File.join(root, "build.gradle")) || File.file?(File.join(root, "build.gradle.kts"))
+        return gradle_classes_command("gradle", skip_tests:)
+      end
+
+      nil
+    end
+
     def maven_command(executable, skip_tests:)
       command = [executable, "package"]
       command << "-DskipTests" if skip_tests
@@ -48,6 +60,20 @@ module SJR
       command
     end
     private_class_method :gradle_command
+
+    def maven_compile_command(executable, skip_tests:)
+      command = [executable, "compile"]
+      command << "-DskipTests" if skip_tests
+      command
+    end
+    private_class_method :maven_compile_command
+
+    def gradle_classes_command(executable, skip_tests:)
+      command = [executable, "classes"]
+      command.concat(["-x", "test"]) if skip_tests
+      command
+    end
+    private_class_method :gradle_classes_command
 
     def absolute_path(root, path)
       return nil if path.nil? || path.empty?
