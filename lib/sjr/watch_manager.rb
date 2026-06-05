@@ -42,9 +42,9 @@ module SJR
         File.expand_path("../../bin/sjr", __dir__),
         "watcher",
         "--command",
-        command.join("\u0000"),
+        command.join("\\u0000"),
         "--paths",
-        paths.join("\u0000"),
+        paths.join("\\u0000"),
         "--interval",
         interval.to_s
       ]

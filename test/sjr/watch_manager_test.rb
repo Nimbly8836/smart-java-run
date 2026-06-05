@@ -16,7 +16,7 @@ class SJRWatchManagerTest < Minitest::Test
       assert_equal "456", File.read(File.join(dir, ".sjr/watch.pid"))
       assert_includes helper.spawned_command, "watcher"
       assert_includes helper.spawned_command, "--command"
-      assert_includes helper.spawned_command, "mvn\u0000compile"
+      assert_includes helper.spawned_command, "mvn\\u0000compile"
       assert_equal dir, helper.spawned_chdir
     end
   end

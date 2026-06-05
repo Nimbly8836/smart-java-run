@@ -86,6 +86,7 @@ module SJR
       when "start" then start(@argv)
       when "stop" then stop(@argv)
       when "restart" then restart(@argv)
+      when "watcher" then internal_watcher(@argv)
       when "status" then status
       when "logs" then logs
       else
@@ -189,6 +190,25 @@ module SJR
       lines = ["[#{section}]", *missing_lines.map { |_key, line| line }]
       separator = content.end_with?("\n") ? "\n" : "\n\n"
       "#{content}#{separator}#{lines.join("\n")}\n"
+    end
+
+    def split_internal_list(value)
+      value.to_s.split(/\u0000|\\\\u0000/).reject(&:empty?)
+    end
+
+    def internal_watcher(argv)
+      options = { command: nil, paths: nil, interval: "1.0" }
+      OptionParser.new do |parser|
+        parser.on("--command VALUE") { |value| options[:command] = value }
+        parser.on("--paths VALUE") { |value| options[:paths] = value }
+        parser.on("--interval VALUE") { |value| options[:interval] = value }
+      end.parse!(argv)
+
+      command = split_internal_list(options[:command])
+      paths = split_internal_list(options[:paths])
+      raise "watcher command is required" if command.empty?
+
+      @dependencies.run_watcher(root: @start_dir, command:, paths:, interval: options[:interval].to_f)
     end
 
     def start(argv)
@@ -397,6 +417,11 @@ module SJR
       def run_foreground(command, chdir:, env: {})
         system(env, *command, chdir:)
         $CHILD_STATUS&.exitstatus || 1
+      end
+
+      def run_watcher(root:, command:, paths:, interval:)
+        SJR::Watcher.new(root:, command:, paths:, interval:).run
+        0
       end
     end
   end
