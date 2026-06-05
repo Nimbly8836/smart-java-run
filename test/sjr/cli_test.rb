@@ -202,6 +202,48 @@ class SJRCLITest < Minitest::Test
     end
   end
 
+
+  def test_start_watch_starts_watcher_in_daemon_mode
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      deps = FakeDependencies.new(root: dir)
+      result = run_cli(["start", "--daemon", "--watch"], start_dir: dir, deps:)
+
+      assert_equal 0, result.exit_code
+      assert_equal ["./mvnw", "compile", "-DskipTests"], deps.watch_command_request
+      assert_equal ["./mvnw", "compile", "-DskipTests"], deps.watch_manager.started_command
+      assert_equal ["src/main/java", "src/main/resources"], deps.watch_manager.started_paths
+      assert_includes result.stdout.string, "Started watcher"
+    end
+  end
+
+  def test_configured_watch_starts_watcher
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      write_config(dir, <<~TOML)
+        [watch]
+        enabled = true
+        command = "mvn compile"
+      TOML
+      deps = FakeDependencies.new(root: dir)
+      result = run_cli(["start", "--daemon"], start_dir: dir, deps:)
+
+      assert_equal 0, result.exit_code
+      assert_equal ["mvn", "compile"], deps.watch_manager.started_command
+    end
+  end
+
+  def test_stop_stops_watcher
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      deps = FakeDependencies.new(root: dir)
+      result = run_cli(["stop"], start_dir: dir, deps:)
+
+      assert_equal 0, result.exit_code
+      assert_equal true, deps.watch_manager.stop_called
+    end
+  end
+
   private
 
   Result = Struct.new(:exit_code, :stdout, :stderr, keyword_init: true)
@@ -225,13 +267,15 @@ class SJRCLITest < Minitest::Test
 
   class FakeDependencies
     attr_reader :jar_path, :manager, :jar_request, :jrebel_request, :command_request,
-                :ran_command, :ran_foreground, :ran_foreground_env, :build_skip_tests
+                :ran_command, :ran_foreground, :ran_foreground_env, :build_skip_tests,
+                :watch_command_request, :watch_manager
 
     def initialize(root:, jar_available: true)
       @root = root
       @jar_path = File.join(root, "app.jar")
       @jar_available = jar_available
       @manager = FakeManager.new(root)
+      @watch_manager = FakeWatchManager.new
     end
 
     def find_project(start_dir)
@@ -267,6 +311,14 @@ class SJRCLITest < Minitest::Test
       @manager
     end
 
+    def watch_command(root:, skip_tests: true)
+      @watch_command_request = ["./mvnw", "compile", "-DskipTests"]
+    end
+
+    def watch_manager(root: nil, pid_file: nil, log_file: nil)
+      @watch_manager
+    end
+
     def run_command(command, chdir:)
       @ran_command = command
       @jar_available = true
@@ -277,6 +329,26 @@ class SJRCLITest < Minitest::Test
       @ran_foreground = command
       @ran_foreground_env = env
       0
+    end
+  end
+
+  class FakeWatchManager
+    attr_reader :started_command, :started_paths, :started_interval
+
+    def start_daemon(command, paths:, interval:)
+      @started_command = command
+      @started_paths = paths
+      @started_interval = interval
+      456
+    end
+
+    def stop
+      @stop_called = true
+      true
+    end
+
+    def stop_called
+      @stop_called == true
     end
   end
 

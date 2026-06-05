@@ -3,6 +3,7 @@
 require "fileutils"
 require "English"
 require "optionparser"
+require "shellwords"
 
 module SJR
   class CLI
@@ -200,6 +201,7 @@ module SJR
       if daemon?(options, config)
         pid = manager.start_daemon(java_command, env: config.env)
         @stdout.puts "Started #{config.app_name} (pid #{pid})"
+        start_watch_daemon(project, config) if watch_enabled?(options, config)
         0
       else
         @dependencies.run_foreground(java_command, chdir: project.root, env: config.env)
@@ -209,6 +211,9 @@ module SJR
     def stop(argv)
       options = parse_stop_options(argv)
       _project, config, manager = prepare_manager
+
+      watch_manager = prepare_watch_manager(_project, config)
+      watch_manager.stop
 
       if manager.stop(force: options[:force])
         @stdout.puts "Stopped #{config.app_name}"
@@ -228,6 +233,7 @@ module SJR
       manager.stop(force: true)
       pid = manager.start_daemon(java_command, env: config.env)
       @stdout.puts "Restarted #{config.app_name} (pid #{pid})"
+      start_watch_daemon(project, config) if watch_enabled?(options, config)
       0
     end
 
@@ -244,11 +250,12 @@ module SJR
     end
 
     def parse_start_options(argv)
-      options = { daemon: nil, jrebel: nil, profile: nil, jar: nil }
+      options = { daemon: nil, jrebel: nil, profile: nil, jar: nil, watch: nil }
       OptionParser.new do |parser|
         parser.on("--daemon") { options[:daemon] = true }
         parser.on("--foreground") { options[:daemon] = false }
         parser.on("--jrebel") { options[:jrebel] = true }
+        parser.on("--watch") { options[:watch] = true }
         parser.on("--profile PROFILE") { |value| options[:profile] = value }
         parser.on("--jar JAR") { |value| options[:jar] = value }
       end.parse!(argv)
@@ -300,6 +307,30 @@ module SJR
       [project, config, manager]
     end
 
+    def prepare_watch_manager(project, config)
+      @dependencies.watch_manager(root: project.root, pid_file: config.watch_pid_file, log_file: config.watch_log_file)
+    end
+
+    def watch_enabled?(options, config)
+      options[:watch].nil? ? config.watch_enabled : options[:watch]
+    end
+
+    def resolve_watch_command(project, config)
+      return Shellwords.split(config.watch_command) if config.watch_command
+
+      command = @dependencies.watch_command(root: project.root, skip_tests: config.skip_tests)
+      raise "Watch is enabled but no compile command could be inferred" unless command
+
+      command
+    end
+
+    def start_watch_daemon(project, config)
+      command = resolve_watch_command(project, config)
+      manager = prepare_watch_manager(project, config)
+      pid = manager.start_daemon(command, paths: config.watch_paths, interval: config.watch_interval)
+      @stdout.puts "Started watcher (pid #{pid})"
+    end
+
     def manager_jar(root, explicit_jar, config_jar)
       jar = @dependencies.find_jar(root:, explicit_jar:, config_jar:)
       raise "No runnable jar found" unless jar
@@ -339,6 +370,10 @@ module SJR
         SJR::Detectors.build_command(root:, skip_tests:)
       end
 
+      def watch_command(root:, skip_tests: true)
+        SJR::Detectors.watch_command(root:, skip_tests:)
+      end
+
       def resolve_jrebel(enabled:, agent_path:)
         SJR::JRebel.resolve(enabled:, agent_path:)
       end
@@ -349,6 +384,10 @@ module SJR
 
       def process_manager(root:, pid_file:, log_file:, jar:)
         SJR::ProcessManager.new(root:, pid_file:, log_file:, jar:)
+      end
+
+      def watch_manager(root:, pid_file:, log_file:)
+        SJR::WatchManager.new(root:, pid_file:, log_file:)
       end
 
       def run_command(command, chdir:, env: {})
