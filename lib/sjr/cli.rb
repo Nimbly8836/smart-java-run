@@ -23,6 +23,8 @@ module SJR
 
       [jrebel]
       enabled = false
+      agent_path = ""
+      # Example native agent path: "/Users/me/Library/Application Support/JetBrains/IntelliJIdea2026.1/plugins/jr-ide-idea/jrebel6/lib/libjrebel64.dylib"
 
       [paths]
       pid_file = ".sjr/app.pid"
@@ -42,7 +44,10 @@ module SJR
         ["app_args", 'app_args = ""']
       ],
       "env" => [],
-      "jrebel" => [["enabled", "enabled = false"]],
+      "jrebel" => [
+        ["enabled", "enabled = false"],
+        ["agent_path", 'agent_path = ""']
+      ],
       "paths" => [
         ["pid_file", 'pid_file = ".sjr/app.pid"'],
         ["log_file", 'log_file = ".sjr/app.log"']

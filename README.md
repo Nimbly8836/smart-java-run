@@ -59,7 +59,8 @@ app_args = "--server.port=8080"
 
 [jrebel]
 enabled = false
-# agent_path = "/path/to/jrebel.jar"
+agent_path = ""
+# Example native agent path: "/Users/me/Library/Application Support/JetBrains/IntelliJIdea2026.1/plugins/jr-ide-idea/jrebel6/lib/libjrebel64.dylib"
 
 [paths]
 pid_file = ".sjr/app.pid"

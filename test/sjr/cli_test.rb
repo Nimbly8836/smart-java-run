@@ -28,7 +28,10 @@ class SJRCLITest < Minitest::Test
       assert_equal 0, result.exit_code
       assert File.file?(File.join(dir, "sjr.toml"))
       assert_includes result.stdout.string, "mise"
-      assert_includes File.read(File.join(dir, "sjr.toml")), "[app]"
+      contents = File.read(File.join(dir, "sjr.toml"))
+      assert_includes contents, "[app]"
+      assert_includes contents, 'agent_path = ""'
+      refute_includes contents, "Application\\ Support"
     end
   end
 
@@ -55,11 +58,13 @@ class SJRCLITest < Minitest::Test
       assert_includes contents, "[env]"
       assert_includes contents, "[jrebel]"
       assert_includes contents, "enabled = false"
+      assert_includes contents, "agent_path = \"\""
       assert_includes contents, "[paths]"
       assert_includes contents, "pid_file = \".sjr/app.pid\""
       assert_includes contents, "log_file = \".sjr/app.log\""
       assert_includes result.stdout.string, "Added app.skip_tests"
       assert_includes result.stdout.string, "Added run.java_opts"
+      assert_includes result.stdout.string, "Added jrebel.agent_path"
     end
   end
 
