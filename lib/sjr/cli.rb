@@ -410,13 +410,10 @@ module SJR
       watch_manager = prepare_watch_manager(_project, config)
       watch_manager.stop
 
-      if manager.stop(force: options[:force])
-        @stdout.puts "Stopped #{config.app_name}"
-        0
-      else
-        @stdout.puts 'Not running'
-        0
-      end
+      return stop_timeout(manager) unless manager.stop(force: options[:force])
+
+      @stdout.puts "Stopped #{config.app_name}"
+      0
     end
 
     def restart(argv)
@@ -438,6 +435,16 @@ module SJR
       pid = manager.start_daemon(java_command, env:)
       @stdout.puts "Restarted #{config.app_name} (pid #{pid})"
       start_watch_daemon(project, config, watch_paths, env:, module_selector:, backend: watch_backend) if watch_enabled
+      0
+    end
+
+    def stop_timeout(manager)
+      if manager.status == :running
+        @stderr.puts 'Process is still running; stop timed out (use --force)'
+        return 1
+      end
+
+      @stdout.puts 'Not running'
       0
     end
 

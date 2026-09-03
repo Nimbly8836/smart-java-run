@@ -258,6 +258,22 @@ class SJRCLITest < Minitest::Test
     end
   end
 
+  def test_stop_does_not_report_not_running_when_process_stop_times_out
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      write_config(dir, "[app]\n")
+      deps = FakeDependencies.new(root: dir)
+      deps.manager.status = :running
+      deps.manager.stop_result = false
+
+      result = run_cli(['stop'], start_dir: dir, deps:)
+
+      assert_equal 1, result.exit_code
+      assert_includes result.stderr.string, 'still running'
+      refute_includes result.stdout.string, 'Not running'
+    end
+  end
+
   def test_status_reports_process_state
     Dir.mktmpdir do |dir|
       write_project(dir)
@@ -306,7 +322,8 @@ class SJRCLITest < Minitest::Test
   def test_global_list_reports_running_sjr_processes
     deps = FakeDependencies.new(root: Dir.pwd)
     deps.global_entries = [
-      { pid: 123, type: 'app', name: 'orders', status: :running, root: '/workspace/orders', jar: '/workspace/orders/target/orders.jar' },
+      { pid: 123, type: 'app', name: 'orders', status: :running, root: '/workspace/orders',
+        jar: '/workspace/orders/target/orders.jar' },
       { pid: 124, type: 'watch', name: 'orders', status: :running, root: '/workspace/orders', jar: nil }
     ]
 
@@ -690,11 +707,12 @@ class SJRCLITest < Minitest::Test
 
   class FakeManager
     attr_reader :log_path, :started_command, :started_env, :stop_force
-    attr_accessor :status
+    attr_accessor :stop_result, :status
 
     def initialize(root)
       @log_path = File.join(root, '.sjr', 'app.log')
       @status = :stopped
+      @stop_result = true
     end
 
     def running?
@@ -710,7 +728,7 @@ class SJRCLITest < Minitest::Test
     def stop(force: false)
       @stop_called = true
       @stop_force = force
-      true
+      @stop_result
     end
 
     def stop_called

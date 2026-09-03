@@ -52,7 +52,9 @@ module SJR
     private
 
     def processes
-      @processes ||= @process_enumerator.call.select { |process| candidate_process?(process[:command]) }.filter_map do |process|
+      @processes ||= @process_enumerator.call.select do |process|
+        candidate_process?(process[:command])
+      end.filter_map do |process|
         cwd = @process_enumerator.cwd(process[:pid])
         process.merge(cwd:)
       rescue SystemCallError
