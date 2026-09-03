@@ -251,7 +251,7 @@ class SJRCLITest < Minitest::Test
 
       assert_equal 0, result.exit_code
       assert_equal true, deps.manager.stop_called
-      assert_equal true, deps.manager.stop_force
+      assert_equal false, deps.manager.stop_force
       assert_equal true, deps.watch_manager.stop_called
       assert_equal ['java', '-jar', deps.jar_path], deps.manager.started_command
       assert_equal({ 'APP_ENV' => 'restart' }, deps.manager.started_env)

@@ -5,13 +5,15 @@ require 'json'
 
 module SJR
   class ProcessManager
+    DEFAULT_STOP_TIMEOUT = 10.0
+
     class UnsafeProcess < StandardError; end
     class AlreadyRunning < StandardError; end
 
     attr_reader :log_path
 
     def initialize(root:, pid_file:, log_file:, jar:, process_helper: DefaultProcessHelper.new,
-                   sleep_interval: 0.1, stop_checks: 20)
+                   sleep_interval: 0.1, stop_checks: nil)
       @root = root
       @pid_file = File.expand_path(pid_file, root)
       @log_path = File.expand_path(log_file, root)
@@ -21,7 +23,7 @@ module SJR
       @process_helper = process_helper
       @identity = SJR::ProcessIdentity.new(process_helper:)
       @sleep_interval = sleep_interval
-      @stop_checks = stop_checks
+      @stop_checks = stop_checks || default_stop_checks(sleep_interval)
     end
 
     def running?
@@ -168,6 +170,12 @@ module SJR
       return nil unless jar_index && command[jar_index + 1]
 
       File.expand_path(command[jar_index + 1], @root)
+    end
+
+    def default_stop_checks(sleep_interval)
+      return 1 if sleep_interval <= 0
+
+      (DEFAULT_STOP_TIMEOUT / sleep_interval).ceil
     end
 
     def wait_until_stopped(pid)
