@@ -303,6 +303,23 @@ class SJRCLITest < Minitest::Test
     end
   end
 
+  def test_global_list_reports_running_sjr_processes
+    deps = FakeDependencies.new(root: Dir.pwd)
+    deps.global_entries = [
+      { pid: 123, type: 'app', name: 'orders', status: :running, root: '/workspace/orders', jar: '/workspace/orders/target/orders.jar' },
+      { pid: 124, type: 'watch', name: 'orders', status: :running, root: '/workspace/orders', jar: nil }
+    ]
+
+    result = run_cli(['list', '--global'], deps:)
+
+    assert_equal 0, result.exit_code
+    assert_includes result.stdout.string, "PID\tTYPE\tNAME\tSTATUS\tROOT\tJAR"
+    assert_includes result.stdout.string, '123'
+    assert_includes result.stdout.string, 'target/orders.jar'
+    assert_includes result.stdout.string, '124'
+    assert_includes result.stdout.string, 'watch'
+  end
+
   def test_list_accepts_a_directory_argument_and_reports_when_empty
     Dir.mktmpdir do |dir|
       result = run_cli(['list', dir], start_dir: Dir.pwd, deps: FakeDependencies.new(root: dir))
@@ -536,6 +553,7 @@ class SJRCLITest < Minitest::Test
                 :started_foreground_watch_command, :started_foreground_watch_debounce,
                 :started_foreground_watch_env,
                 :ran_attached, :manager_jar, :mcp_server_started
+    attr_accessor :global_entries
 
     def initialize(root:, jar_available: true)
       @root = root
@@ -552,6 +570,10 @@ class SJRCLITest < Minitest::Test
 
     def find_projects(start_dir)
       SJR::Project.find_all(start_dir)
+    end
+
+    def global_processes
+      @global_entries || []
     end
 
     def load_config(path)

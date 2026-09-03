@@ -127,7 +127,7 @@ module SJR
           start     Start the Spring Boot jar
           stop      Stop the daemon process
           restart   Stop then start the app
-          list      List SJR projects and statuses
+          list      List SJR projects/statuses (--global for running processes)
           inspect   Show project, JAR, build, and watch plan
           status    Show daemon status
           logs      Show daemon logs
@@ -149,6 +149,12 @@ module SJR
     end
 
     def list(argv)
+      options = { global: false }
+      OptionParser.new do |parser|
+        parser.on('--global') { options[:global] = true }
+      end.parse!(argv)
+      return list_global if options[:global]
+
       raise 'list accepts at most one directory argument' if argv.length > 1
 
       root = File.expand_path(argv.first || @start_dir)
@@ -188,6 +194,21 @@ module SJR
         @stderr.puts "Unable to list #{project.root}: #{e.message}"
       end
       failures.zero? ? 0 : 1
+    end
+
+    def list_global
+      entries = @dependencies.global_processes
+      if entries.empty?
+        @stdout.puts 'No running SJR processes found'
+        return 0
+      end
+
+      @stdout.puts "PID\tTYPE\tNAME\tSTATUS\tROOT\tJAR"
+      entries.each do |entry|
+        jar = entry[:jar] ? relative_path(entry[:jar], entry[:root]) : '-'
+        @stdout.puts [entry[:pid], entry[:type], entry[:name], entry[:status], entry[:root], jar].join("\t")
+      end
+      0
     end
 
     def inspect(argv)
@@ -712,6 +733,10 @@ module SJR
 
       def project_plan(**args)
         SJR::ProjectPlan.new(**args)
+      end
+
+      def global_processes
+        SJR::GlobalProcessScanner.new.call
       end
 
       def load_config(path)
