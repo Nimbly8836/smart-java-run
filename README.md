@@ -27,6 +27,7 @@ sjr inspect [--format text|json] [--module MODULE] [--jar PATH] [--watch-backend
 sjr status
 sjr logs [--tail LINES] [--level LEVEL] [--follow]
 sjr update
+sjr version
 sjr mcp
 ```
 

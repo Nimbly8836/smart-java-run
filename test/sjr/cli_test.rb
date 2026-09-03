@@ -17,9 +17,17 @@ class SJRCLITest < Minitest::Test
     result = run_cli(['--help'])
 
     assert_equal 0, result.exit_code
-    %w[start stop restart list status logs init update mcp].each do |command|
+    %w[start stop restart list inspect status logs init update version mcp].each do |command|
       assert_includes result.stdout.string, command
     end
+  end
+
+  def test_version_prints_current_version
+    result = run_cli(['version'])
+
+    assert_equal 0, result.exit_code
+    assert_equal "smart-java-run #{SJR::VERSION}\n", result.stdout.string
+    assert_empty result.stderr.string
   end
 
   def test_mcp_runs_server

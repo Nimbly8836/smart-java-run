@@ -106,6 +106,7 @@ module SJR
       when 'watcher' then internal_watcher(@argv)
       when 'status' then status
       when 'logs' then logs(@argv)
+      when 'version' then version
       when 'mcp' then mcp
       else
         @stderr.puts "Unknown command: #{command}"
@@ -132,8 +133,14 @@ module SJR
           logs      Show daemon logs
           init      Write a default sjr.toml
           update    Add missing default keys to sjr.toml
+          version   Show the smart-java-run version
           mcp       Start the stdio MCP server
       HELP
+      0
+    end
+
+    def version
+      @stdout.puts "smart-java-run #{SJR::VERSION}"
       0
     end
 
