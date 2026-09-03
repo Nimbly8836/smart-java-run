@@ -1,50 +1,107 @@
 # frozen_string_literal: true
 
-require "test_helper"
-require "fileutils"
-require "tmpdir"
+require 'test_helper'
+require 'fileutils'
+require 'tmpdir'
 
 class SJRWatchManagerTest < Minitest::Test
+  def test_start_daemon_refuses_when_watcher_is_already_running
+    Dir.mktmpdir do |dir|
+      helper = FakeProcessHelper.new(alive_pids: [456], commands: { 456 => watcher_command_line })
+      FileUtils.mkdir_p(File.join(dir, '.sjr'))
+      File.write(File.join(dir, '.sjr/watch.pid'), '456')
+      manager = SJR::WatchManager.new(root: dir, pid_file: '.sjr/watch.pid', log_file: '.sjr/watch.log',
+                                      process_helper: helper)
+
+      error = assert_raises(SJR::WatchManager::AlreadyRunning) do
+        manager.start_daemon(%w[mvn compile], paths: ['src/main/java'], interval: 1.0, debounce: 10.0)
+      end
+
+      assert_includes error.message, 'already running'
+      assert_nil helper.spawned_command
+    end
+  end
+
   def test_start_daemon_writes_pid_and_log_dir
     Dir.mktmpdir do |dir|
       helper = FakeProcessHelper.new
-      manager = SJR::WatchManager.new(root: dir, pid_file: ".sjr/watch.pid", log_file: ".sjr/watch.log", process_helper: helper)
+      manager = SJR::WatchManager.new(root: dir, pid_file: '.sjr/watch.pid', log_file: '.sjr/watch.log',
+                                      process_helper: helper)
 
-      pid = manager.start_daemon(["mvn", "compile"], paths: ["src/main/java"], interval: 1.0)
+      pid = manager.start_daemon(
+        %w[mvn compile],
+        paths: ['src/main/java'],
+        interval: 1.0,
+        debounce: 10.0,
+        env: { 'WATCH_ENV' => 'daemon' }
+      )
 
       assert_equal 456, pid
-      assert_equal "456", File.read(File.join(dir, ".sjr/watch.pid"))
-      assert_includes helper.spawned_command, "watcher"
-      assert_includes helper.spawned_command, "--command"
-      assert_includes helper.spawned_command, "mvn\\u0000compile"
+      assert_equal '456', File.read(File.join(dir, '.sjr/watch.pid'))
+      assert_includes helper.spawned_command, 'watcher'
+      assert_includes helper.spawned_command, '--command'
+      assert_includes helper.spawned_command, 'mvn\\u0000compile'
+      assert_includes helper.spawned_command, '--debounce'
+      assert_includes helper.spawned_command, '10.0'
       assert_equal dir, helper.spawned_chdir
+      assert_equal({ 'WATCH_ENV' => 'daemon' }, helper.spawned_env)
+    end
+  end
+
+  def test_status_reports_running_and_stale_states
+    Dir.mktmpdir do |dir|
+      helper = FakeProcessHelper.new(alive_pids: [456], commands: { 456 => watcher_command_line })
+      FileUtils.mkdir_p(File.join(dir, '.sjr'))
+      File.write(File.join(dir, '.sjr/watch.pid'), '456')
+      manager = SJR::WatchManager.new(root: dir, pid_file: '.sjr/watch.pid', log_file: '.sjr/watch.log',
+                                      process_helper: helper)
+
+      assert_equal :running, manager.status
+
+      File.write(File.join(dir, '.sjr/watch.pid'), '789')
+      assert_equal :stale, manager.status
     end
   end
 
   def test_stop_removes_pid_file
     Dir.mktmpdir do |dir|
-      helper = FakeProcessHelper.new
-      FileUtils.mkdir_p(File.join(dir, ".sjr"))
-      File.write(File.join(dir, ".sjr/watch.pid"), "456")
-      manager = SJR::WatchManager.new(root: dir, pid_file: ".sjr/watch.pid", log_file: ".sjr/watch.log", process_helper: helper)
+      helper = FakeProcessHelper.new(alive_pids: [456], commands: { 456 => watcher_command_line })
+      FileUtils.mkdir_p(File.join(dir, '.sjr'))
+      File.write(File.join(dir, '.sjr/watch.pid'), '456')
+      manager = SJR::WatchManager.new(root: dir, pid_file: '.sjr/watch.pid', log_file: '.sjr/watch.log',
+                                      process_helper: helper)
 
       assert_equal true, manager.stop
-      refute File.exist?(File.join(dir, ".sjr/watch.pid"))
-      assert_equal ["TERM", 456], helper.killed
+      refute File.exist?(File.join(dir, '.sjr/watch.pid'))
+      assert_equal ['TERM', 456], helper.killed
     end
   end
 
-  class FakeProcessHelper
-    attr_reader :spawned_command, :spawned_chdir, :killed
+  def watcher_command_line
+    "#{RbConfig.ruby} #{File.expand_path('../../bin/sjr', __dir__)} watcher --command mvn\\u0000compile"
+  end
 
-    def spawn(command, out:, err:, chdir:)
+  class FakeProcessHelper
+    attr_reader :spawned_command, :spawned_chdir, :spawned_env, :killed
+
+    def initialize(alive_pids: [], commands: {})
+      @alive_pids = alive_pids
+      @commands = commands
+    end
+
+    def spawn(command, out:, err:, chdir:, env: {})
       @spawned_command = command
       @spawned_chdir = chdir
+      @spawned_env = env
       456
     end
 
-    def alive?(_pid)
-      false
+    def alive?(pid)
+      @alive_pids.include?(pid)
+    end
+
+    def command_line(pid)
+      @commands[pid]
     end
 
     def kill(signal, pid)

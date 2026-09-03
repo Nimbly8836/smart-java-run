@@ -2,14 +2,23 @@
 
 module SJR
   class Watcher
-    def initialize(root:, paths:, command:, interval:, runner: method(:default_run), output: $stdout)
+    EXCLUDED_SEGMENTS = %w[target build .sjr].freeze
+
+    def initialize(root:, paths:, command:, interval:, debounce: interval, env: {},
+                   runner: method(:default_run), output: $stdout,
+                   clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       @root = root
       @paths = paths
       @command = command
       @interval = interval
+      @debounce = debounce
+      @env = env
       @runner = runner
       @output = output
+      @clock = clock
       @snapshot = snapshot
+      @dirty = false
+      @last_change_at = nil
       @compiling = false
     end
 
@@ -22,9 +31,8 @@ module SJR
 
     def tick
       current = snapshot
-      changed = changed?(current)
-      @snapshot = current
-      compile if changed
+      record_change(current) if changed?(current)
+      compile_if_due
     end
 
     private
@@ -38,26 +46,53 @@ module SJR
         absolute = File.expand_path(path, @root)
         next [] unless File.directory?(absolute)
 
-        Dir.glob(File.join(absolute, "**", "*"), File::FNM_DOTMATCH).select { |candidate| File.file?(candidate) }
+        Dir.glob(File.join(absolute, '**', '*'), File::FNM_DOTMATCH).select do |candidate|
+          File.file?(candidate) && !ignored_file?(candidate)
+        end
       end
+    end
+
+    def ignored_file?(candidate)
+      relative = candidate.delete_prefix(@root + File::SEPARATOR)
+      relative.split(File::SEPARATOR).any? { |segment| EXCLUDED_SEGMENTS.include?(segment) }
     end
 
     def changed?(current)
       current != @snapshot
     end
 
-    def compile
-      return if @compiling
+    def record_change(current)
+      @snapshot = current
+      @dirty = true
+      @last_change_at = now
+    end
 
+    def compile_if_due
+      return unless @dirty
+      return if @compiling
+      return if @last_change_at && (now - @last_change_at) < @debounce
+
+      compile
+    end
+
+    def compile
       @compiling = true
-      @output.puts "[sjr-watch] running #{@command.join(" ")}"
-      @runner.call(@command, chdir: @root, output: @output)
+      @dirty = false
+      @last_change_at = nil
+      @output.puts "[sjr-watch] running #{@command.join(' ')}"
+      @runner.call(@command, chdir: @root, output: @output, env: @env)
+      post_compile = snapshot
+      record_change(post_compile) if changed?(post_compile)
     ensure
       @compiling = false
     end
 
-    def default_run(command, chdir:, output:)
-      system(*command, chdir:, out: output, err: output)
+    def now
+      @clock.call
+    end
+
+    def default_run(command, chdir:, output:, env: {})
+      system(env, *command, chdir:, out: output, err: output)
     end
   end
 end

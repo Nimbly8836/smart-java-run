@@ -1,6 +1,6 @@
 # smart-java-run
 
-`smart-java-run` provides the `sjr` command for running Spring Boot jar applications from a project directory. It can detect Maven or Gradle projects, build jars, run in the foreground or as a daemon, stop a managed process, show status, and print the daemon log path.
+`smart-java-run` provides the `sjr` command for running Spring Boot jar applications from a project directory. It can detect Maven or Gradle projects, build jars, run in the foreground or as a daemon, stop a managed process, list configured projects, show status, and inspect daemon logs.
 
 ## Install From This Repo
 
@@ -19,13 +19,20 @@ bundle exec ruby bin/sjr start
 
 ```sh
 sjr init
-sjr start [--daemon|--foreground] [--jar PATH] [--profile NAME] [--jrebel] [--watch]
+sjr start [--daemon|--foreground] [--jar PATH] [--module MODULE] [--profile NAME] [--jrebel] [--watch] [--watch-backend BACKEND]
 sjr stop [--force]
-sjr restart [--jar PATH] [--profile NAME] [--jrebel] [--watch]
+sjr restart [--jar PATH] [--module MODULE] [--profile NAME] [--jrebel] [--watch] [--watch-backend BACKEND]
+sjr list [PATH]
+sjr inspect [--format text|json] [--module MODULE] [--jar PATH] [--watch-backend BACKEND]
 sjr status
-sjr logs
+sjr logs [--tail LINES] [--level LEVEL] [--follow]
 sjr update
+sjr mcp
 ```
+
+`sjr list [PATH]` recursively lists configured SJR projects below `PATH` (the current directory by default). It reports each app name, application status, watcher status, configured server port, runnable JAR, and project root. The port is read from `--server.port` in `app_args` or `[env].SERVER_PORT`; otherwise it is shown as `-`. Listing never builds or starts an application; only directories containing `sjr.toml` are included.
+
+`sjr inspect` is a read-only plan for the current project. It reports detected modules, JAR candidates and selection reasons, the build command, and the effective watch backend. Use `--format json` for automation. Select a Maven/Gradle module with `--module`; `--watch-backend sjr_polling` uses SJR's debounced watcher, while `gradle_continuous` delegates continuous compilation to Gradle.
 
 `sjr start` searches upward from the current directory for `sjr.toml`, Maven files (`pom.xml`, `mvnw`), or Gradle files (`build.gradle`, `build.gradle.kts`, `gradlew`). If build mode is `auto`, it runs the detected build command before starting:
 
@@ -34,7 +41,7 @@ sjr update
 - Gradle wrapper: `./gradlew bootJar -x test`
 - Gradle: `gradle bootJar -x test`
 
-Jar detection prefers `--jar`, then `[app].jar`, then root `target/*.jar`, then root `build/libs/*.jar`, then nested module `**/target/*.jar` and `**/build/libs/*.jar`. Nested detection prefers Maven Spring Boot repackaged jars with a sibling `.jar.original` file. Source, javadoc, plain, and `original-*` jars are ignored.
+Jar detection prefers `--jar`, then `[app].jar`, then root `target/*.jar`, then root `build/libs/*.jar`, then nested module `**/target/*.jar` and `**/build/libs/*.jar`. With `[app].module` or `--module`, discovery is restricted to that module. Nested detection prefers Maven Spring Boot repackaged jars with a sibling `.jar.original` file. Source, javadoc, plain, and `original-*` jars are ignored.
 
 ## Configuration
 
@@ -43,6 +50,7 @@ Run `sjr init` to create `sjr.toml`:
 ```toml
 [app]
 name = "app"
+# module = "service-api"
 build = "auto"
 skip_tests = true
 # jar = "target/app.jar"
@@ -54,6 +62,7 @@ java_opts = "-Xmx1g"
 app_args = "--server.port=8080"
 
 [env]
+# Values here override variables from the project-root .env file.
 # SPRING_PROFILES_ACTIVE = "dev"
 # APP_ENV = "local"
 
@@ -64,9 +73,13 @@ agent_path = ""
 
 [watch]
 enabled = false
+backend = "auto"
+reload_mode = "auto"
+restart_mode = "none"
 command = ""
 paths = ["src/main/java", "src/main/resources"]
 interval = 1.0
+debounce = 30.0
 pid_file = ".sjr/watch.pid"
 log_file = ".sjr/watch.log"
 
@@ -77,7 +90,33 @@ log_file = ".sjr/app.log"
 
 Run `sjr update` to add newly introduced default keys to an existing `sjr.toml` without overwriting your current values.
 
-`[app].skip_tests` defaults to `true` for fast starts. Set it to `false` to run tests during the automatic Maven or Gradle build. `java_opts` and `app_args` are split with shell-like quoting. `[env]` entries are passed to the Java process in foreground and daemon mode. `--profile` overrides configured profiles and adds `--spring.profiles.active=<profile>` unless the argument is already present; if both `[env].SPRING_PROFILES_ACTIVE` and `[run].profiles` are set, Spring command-line profile arguments normally take precedence.
+## MCP
+
+`smart-java-run` can run as a stdio MCP server for AI agents:
+
+```sh
+sjr mcp
+# or
+sjr-mcp
+```
+
+Phase 1 MCP tools:
+
+- `sjr_init`
+- `sjr_start`
+- `sjr_stop`
+- `sjr_restart`
+- `sjr_status`
+- `sjr_logs`
+- `sjr_discover`
+
+`sjr_init` supports `mode: "basic" | "smart"`, `dryRun`, `confirm`, and `overwrite`. Smart mode detects Maven/Gradle projects and infers safe watch paths automatically.
+
+`[app].skip_tests` defaults to `true` for fast starts. Set it to `false` to run tests during the automatic Maven or Gradle build. `java_opts` and `app_args` are split with shell-like quoting.
+
+At startup, sjr automatically loads `.env` from the detected project root. The file is optional and supports standard dotenv syntax such as comments, quoted values, `export KEY=value`, and variable expansion. Environment precedence is `[env]` in `sjr.toml`, then `.env`, then the shell that launched sjr. The merged environment is passed to build commands, foreground and daemon Java processes, and watch compilation. Values are not printed by sjr. Keep secrets out of version control; add `.env` to the target project's `.gitignore` when it contains local credentials.
+
+`--profile` overrides configured profiles and adds `--spring.profiles.active=<profile>` unless the argument is already present; if both `[env].SPRING_PROFILES_ACTIVE` and `[run].profiles` are set, Spring command-line profile arguments normally take precedence.
 
 ## JRebel
 
@@ -109,6 +148,8 @@ Agent lookup order is:
 
 Use `--watch` or `[watch].enabled = true` with JRebel to compile changed sources automatically. JRebel reloads compiled classes; `sjr` does not reload `.java` files directly.
 
+Watch mode is debounced for bursty edits. When files keep changing, `sjr` waits until they have been quiet for `[watch].debounce` seconds, then runs a single compile. If more changes happen during that compile, `sjr` schedules one follow-up compile after the quiet window.
+
 When `[watch].command` is empty, `sjr` infers a compile command:
 
 - Maven wrapper: `./mvnw compile -DskipTests`
@@ -116,11 +157,15 @@ When `[watch].command` is empty, `sjr` infers a compile command:
 - Gradle wrapper: `./gradlew classes -x test`
 - Gradle: `gradle classes -x test`
 
-Watcher output goes to `.sjr/watch.log` in daemon mode. Stop the watcher with `sjr stop`.
+Watcher output goes to `.sjr/watch.log` in daemon mode. Stop the watcher with `sjr stop`. `backend = "sjr_polling"` uses the SJR watcher and debounce settings; `backend = "gradle_continuous"` is available for Gradle projects and runs Gradle's continuous build mode instead.
+
+When watch is enabled but `watch.paths` is not explicitly configured, the MCP smart-init/start flow infers source directories automatically from `**/src/main/java` and `**/src/main/resources` while excluding `target`, `build`, and `.sjr`.
+
+`sjr start --daemon` refuses to start a duplicate managed app or watcher when one is already running. Remove dangerous watch paths such as `target`, `target/classes`, `build`, or `build/classes`; those output directories can trigger compile loops and are rejected.
 
 ## Daemon Behavior
 
-Daemon mode writes the pid to `.sjr/app.pid` and writes output to `.sjr/app.log`. The log file is replaced on each daemon start or restart, so old startup failures do not mix with the latest run. `sjr stop` only stops a process whose command line includes the expected jar path. `sjr stop --force` sends `KILL` after graceful `TERM` does not stop the process; `sjr restart` uses this forced stop behavior before starting the app again.
+Daemon mode writes the pid to `.sjr/app.pid` and writes output to `.sjr/app.log`. A `.meta` sidecar records the PID start token and managed command identity; if identity cannot be verified, status reports `unknown` and stop/start fail closed rather than signaling an unrelated PID. Legacy pid files without metadata continue to use command-line verification. The log file is replaced on each daemon start or restart, so old startup failures do not mix with the latest run. `sjr logs` prints the log file contents, `sjr logs --tail 50` prints the last 50 lines, `sjr logs --level ERROR` filters matching log lines case-insensitively, and `sjr logs --follow` follows the log with `tail -f`. `sjr stop` only stops a process whose identity and command line match the managed process. `sjr stop --force` sends `KILL` after graceful `TERM` does not stop the process; `sjr restart` uses this forced stop behavior before starting the app again.
 
 ## mise
 

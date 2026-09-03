@@ -95,8 +95,10 @@ class SJRConfigTest < Minitest::Test
 
     refute config.watch_enabled
     assert_nil config.watch_command
+    refute config.watch_paths_configured?
     assert_equal ["src/main/java", "src/main/resources"], config.watch_paths
     assert_equal 1.0, config.watch_interval
+    assert_equal 30.0, config.watch_debounce
     assert_equal ".sjr/watch.pid", config.watch_pid_file
     assert_equal ".sjr/watch.log", config.watch_log_file
   end
@@ -110,6 +112,7 @@ class SJRConfigTest < Minitest::Test
         command = "mvn compile"
         paths = ["src/main/java", "config"]
         interval = 0.5
+        debounce = 3.5
         pid_file = ".sjr/custom-watch.pid"
         log_file = ".sjr/custom-watch.log"
       TOML
@@ -118,8 +121,10 @@ class SJRConfigTest < Minitest::Test
 
       assert_equal true, config.watch_enabled
       assert_equal "mvn compile", config.watch_command
+      assert_equal true, config.watch_paths_configured?
       assert_equal ["src/main/java", "config"], config.watch_paths
       assert_equal 0.5, config.watch_interval
+      assert_equal 3.5, config.watch_debounce
       assert_equal ".sjr/custom-watch.pid", config.watch_pid_file
       assert_equal ".sjr/custom-watch.log", config.watch_log_file
     end
