@@ -33,8 +33,8 @@ module SJR
       @java_opts = split_options(run['java_opts'])
       @app_args = split_options(run['app_args'])
       @env = stringify_env(env)
-      @jrebel_enabled = jrebel.fetch('enabled', false)
-      @jrebel_agent_path = optional_string(jrebel['agent_path'])
+      @jrebel_enabled = jrebel.is_a?(Hash) ? jrebel.fetch('enabled', false) : jrebel == true
+      @jrebel_agent_path = jrebel.is_a?(Hash) ? optional_string(jrebel['agent_path']) : nil
       @pid_file = value_or_default(paths['pid_file'], '.sjr/app.pid')
       @log_file = value_or_default(paths['log_file'], '.sjr/app.log')
       @watch_enabled = watch.fetch('enabled', false)
@@ -45,7 +45,7 @@ module SJR
       @watch_paths_configured = watch.key?('paths')
       @watch_paths = array_or_default(watch['paths'], ['src/main/java', 'src/main/resources'])
       @watch_interval = numeric_or_default(watch['interval'], 1.0)
-      @watch_debounce = numeric_or_default(watch['debounce'], 30.0)
+      @watch_debounce = numeric_or_default(watch['debounce'], 1.0)
       @watch_pid_file = value_or_default(watch['pid_file'], '.sjr/watch.pid')
       @watch_log_file = value_or_default(watch['log_file'], '.sjr/watch.log')
     end

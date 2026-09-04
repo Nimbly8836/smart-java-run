@@ -80,16 +80,23 @@ class SJRCLITest < Minitest::Test
       assert_includes contents, '[paths]'
       assert_includes contents, 'pid_file = ".sjr/app.pid"'
       assert_includes contents, 'log_file = ".sjr/app.log"'
-      assert_includes contents, '[watch]'
-      assert_includes contents, 'command = ""'
-      assert_includes contents, 'paths = ["src/main/java", "src/main/resources"]'
-      assert_includes contents, 'interval = 1.0'
-      assert_includes contents, 'debounce = 30.0'
-      assert_includes contents, 'pid_file = ".sjr/watch.pid"'
-      assert_includes contents, 'log_file = ".sjr/watch.log"'
+      refute_includes contents, '[watch]'
       assert_includes result.stdout.string, 'Added app.skip_tests'
       assert_includes result.stdout.string, 'Added run.java_opts'
       assert_includes result.stdout.string, 'Added jrebel.agent_path'
+    end
+  end
+
+  def test_update_accepts_top_level_jrebel_shortcut
+    Dir.mktmpdir do |dir|
+      write_config(dir, "jrebel = true\n")
+
+      result = run_cli(['update'], start_dir: dir)
+
+      contents = File.read(File.join(dir, 'sjr.toml'))
+      assert_equal 0, result.exit_code
+      assert_includes contents, "jrebel = true\n"
+      refute_includes contents, "[jrebel]\n"
     end
   end
 
@@ -211,6 +218,7 @@ class SJRCLITest < Minitest::Test
       assert_equal expected, deps.watch_manager.started_env
       assert_equal 'file', deps.command_request[:env]['DOTENV_ONLY']
       assert_equal 'configured', deps.command_request[:env]['PRECEDENCE']
+      assert_equal expected, deps.jrebel_env.slice('DOTENV_ONLY', 'PRECEDENCE')
     end
   end
 
@@ -423,7 +431,7 @@ class SJRCLITest < Minitest::Test
       assert_equal ['./mvnw', 'compile', '-DskipTests'], deps.watch_command_request
       assert_equal ['./mvnw', 'compile', '-DskipTests'], deps.watch_manager.started_command
       assert_equal ['src/main/java', 'src/main/resources'], deps.watch_manager.started_paths
-      assert_equal 30.0, deps.watch_manager.started_debounce
+      assert_equal 1.0, deps.watch_manager.started_debounce
       assert_includes result.stdout.string, 'Started watcher'
     end
   end
@@ -439,7 +447,7 @@ class SJRCLITest < Minitest::Test
       assert_equal({ enabled: true, agent_path: nil }, deps.jrebel_request)
       assert_equal ['./mvnw', 'compile', '-DskipTests'], deps.watch_manager.started_command
       assert_equal ['src/main/java', 'src/main/resources'], deps.watch_manager.started_paths
-      assert_equal 30.0, deps.watch_manager.started_debounce
+      assert_equal 1.0, deps.watch_manager.started_debounce
       assert_includes result.stdout.string, 'Started watcher'
     end
   end
@@ -534,7 +542,7 @@ class SJRCLITest < Minitest::Test
 
       assert_equal 0, result.exit_code
       assert_equal ['./mvnw', 'compile', '-DskipTests'], deps.started_foreground_watch_command
-      assert_equal 30.0, deps.started_foreground_watch_debounce
+      assert_equal 1.0, deps.started_foreground_watch_debounce
       assert_equal({ 'WATCH_ENV' => 'foreground' }, deps.started_foreground_watch_env)
       assert_equal ['java', '-jar', deps.jar_path], deps.ran_foreground
       assert_equal({ 'WATCH_ENV' => 'foreground' }, deps.ran_foreground_env)
@@ -563,7 +571,7 @@ class SJRCLITest < Minitest::Test
   end
 
   class FakeDependencies
-    attr_reader :jar_path, :manager, :jar_request, :jrebel_request, :command_request,
+    attr_reader :jar_path, :manager, :jar_request, :jrebel_request, :jrebel_env, :command_request,
                 :ran_command, :ran_command_env, :ran_foreground, :ran_foreground_env, :build_skip_tests,
                 :watch_command_request, :started_watcher_command,
                 :started_watcher_paths, :started_watcher_interval, :started_watcher_debounce,
@@ -607,8 +615,9 @@ class SJRCLITest < Minitest::Test
       ['./mvnw', 'package', '-DskipTests']
     end
 
-    def resolve_jrebel(enabled:, agent_path:)
+    def resolve_jrebel(enabled:, agent_path:, env: ENV)
       @jrebel_request = { enabled:, agent_path: }
+      @jrebel_env = env
       enabled ? '/tools/jrebel.jar' : nil
     end
 

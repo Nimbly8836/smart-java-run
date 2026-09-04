@@ -34,7 +34,7 @@ module SJR
             config_path: config_path,
             project_type: watch[:project_type],
             watch:,
-            generated_config: render_config(watch_paths: watch[:paths])
+            generated_config: render_config
           }
         else
           {
@@ -44,9 +44,9 @@ module SJR
               inferred: false,
               paths: BASIC_WATCH_PATHS.dup,
               interval: 1.0,
-              debounce: 10.0
+              debounce: 1.0
             },
-            generated_config: render_config(watch_paths: BASIC_WATCH_PATHS)
+            generated_config: render_config
           }
         end
       end
@@ -55,7 +55,7 @@ module SJR
         result = WatchInferenceService.new(project_root: @project_root).call
         unless result[:ok]
           return { inferred: true, project_type: nil, paths: BASIC_WATCH_PATHS.dup, interval: 1.0,
-                   debounce: 10.0 }
+                   debounce: 1.0 }
         end
 
         {
@@ -63,11 +63,11 @@ module SJR
           project_type: result[:data][:project_type],
           paths: result[:data][:paths],
           interval: 1.0,
-          debounce: 10.0
+          debounce: 1.0
         }
       end
 
-      def render_config(watch_paths:)
+      def render_config
         <<~TOML
           [app]
           name = "#{File.basename(@project_root)}"
@@ -87,15 +87,6 @@ module SJR
           [jrebel]
           enabled = false
           agent_path = ""
-
-          [watch]
-          enabled = false
-          command = ""
-          paths = [#{watch_paths.map { |path| %("#{path}") }.join(', ')}]
-          interval = 1.0
-          debounce = 10.0
-          pid_file = ".sjr/watch.pid"
-          log_file = ".sjr/watch.log"
 
           [paths]
           pid_file = ".sjr/app.pid"

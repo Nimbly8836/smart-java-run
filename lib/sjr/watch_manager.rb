@@ -123,7 +123,8 @@ module SJR
       return false unless @process_helper.alive?(pid)
 
       metadata = read_metadata
-      expected = metadata && metadata['backend'] == 'gradle_continuous' ? metadata['command'].to_s : watcher_script
+      recorded_command = metadata && metadata['command'].to_s
+      expected = recorded_command.nil? || recorded_command.empty? ? watcher_script : recorded_command
       @process_helper.command_line(pid).to_s.include?(expected)
     end
 

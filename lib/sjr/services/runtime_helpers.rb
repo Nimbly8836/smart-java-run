@@ -61,7 +61,8 @@ module SJR
           profile: profile || config.profiles,
           jrebel_agent: @dependencies.resolve_jrebel(
             enabled: jrebel.nil? ? config.jrebel_enabled : jrebel,
-            agent_path: config.jrebel_agent_path
+            agent_path: config.jrebel_agent_path,
+            env: ENV.to_h.merge(env)
           ),
           env: ENV.to_h.merge(env)
         )

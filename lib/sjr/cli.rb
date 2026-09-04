@@ -30,24 +30,12 @@ module SJR
       agent_path = ""
       # Example native agent path: "/Users/me/Library/Application Support/JetBrains/IntelliJIdea2026.1/plugins/jr-ide-idea/jrebel6/lib/libjrebel64.dylib"
 
-      [watch]
-      enabled = false
-      backend = "auto"
-      reload_mode = "auto"
-      restart_mode = "none"
-      command = ""
-      paths = ["src/main/java", "src/main/resources"]
-      interval = 1.0
-      debounce = 30.0
-      pid_file = ".sjr/watch.pid"
-      log_file = ".sjr/watch.log"
-
       [paths]
       pid_file = ".sjr/app.pid"
       log_file = ".sjr/app.log"
     TOML
 
-    DEFAULT_CONFIG_SECTIONS = %w[app run env jrebel watch paths].freeze
+    DEFAULT_CONFIG_SECTIONS = %w[app run env jrebel paths].freeze
     DEFAULT_CONFIG_ENTRIES = {
       'app' => [
         ['name', 'name = "app"'],
@@ -64,18 +52,6 @@ module SJR
       'jrebel' => [
         ['enabled', 'enabled = false'],
         ['agent_path', 'agent_path = ""']
-      ],
-      'watch' => [
-        ['enabled', 'enabled = false'],
-        ['backend', 'backend = "auto"'],
-        ['reload_mode', 'reload_mode = "auto"'],
-        ['restart_mode', 'restart_mode = "none"'],
-        ['command', 'command = ""'],
-        ['paths', 'paths = ["src/main/java", "src/main/resources"]'],
-        ['interval', 'interval = 1.0'],
-        ['debounce', 'debounce = 30.0'],
-        ['pid_file', 'pid_file = ".sjr/watch.pid"'],
-        ['log_file', 'log_file = ".sjr/watch.log"']
       ],
       'paths' => [
         ['pid_file', 'pid_file = ".sjr/app.pid"'],
@@ -275,6 +251,8 @@ module SJR
       additions = []
 
       DEFAULT_CONFIG_SECTIONS.each do |section|
+        next if data.key?(section) && !data.fetch(section).is_a?(Hash)
+
         entries = DEFAULT_CONFIG_ENTRIES.fetch(section)
         missing_lines = missing_default_lines(data, section, entries)
 
@@ -310,6 +288,8 @@ module SJR
 
     def missing_default_lines(data, section, entries)
       section_data = data.fetch(section, {})
+      return [] unless section_data.is_a?(Hash)
+
       entries.reject { |key, _line| section_data.key?(key) }
     end
 
@@ -529,7 +509,8 @@ module SJR
     def prepare_command(project, config, options, env:, module_selector: nil)
       jrebel = @dependencies.resolve_jrebel(
         enabled: options[:jrebel].nil? ? config.jrebel_enabled : options[:jrebel],
-        agent_path: config.jrebel_agent_path
+        agent_path: config.jrebel_agent_path,
+        env: ENV.to_h.merge(env)
       )
       @dependencies.build_java_command(
         jar: manager_jar(project.root, options[:jar], config.jar, module_selector:,
@@ -769,8 +750,8 @@ module SJR
         SJR::Detectors.watch_command(root:, skip_tests:)
       end
 
-      def resolve_jrebel(enabled:, agent_path:)
-        SJR::JRebel.resolve(enabled:, agent_path:)
+      def resolve_jrebel(enabled:, agent_path:, env: ENV)
+        SJR::JRebel.resolve(enabled:, agent_path:, env:)
       end
 
       def build_java_command(jar:, java_opts:, app_args:, profile:, jrebel_agent:, env: ENV)

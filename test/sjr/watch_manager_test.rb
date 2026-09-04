@@ -63,6 +63,35 @@ class SJRWatchManagerTest < Minitest::Test
     end
   end
 
+  def test_stop_accepts_matching_watcher_started_by_previous_gem_version
+    Dir.mktmpdir do |dir|
+      old_script = '/gems/smart_java_run-0.1.1/bin/sjr'
+      command = "#{RbConfig.ruby} #{old_script} watcher --command mvn\\u0000compile"
+      helper = FakeProcessHelper.new(
+        alive_pids: [456],
+        commands: { 456 => command },
+        start_tokens: { 456 => 'same-process' }
+      )
+      FileUtils.mkdir_p(File.join(dir, '.sjr'))
+      File.write(File.join(dir, '.sjr/watch.pid'), '456')
+      File.write(
+        File.join(dir, '.sjr/watch.pid.meta'),
+        JSON.generate(
+          'version' => 1,
+          'pid' => 456,
+          'start_token' => 'same-process',
+          'command' => command,
+          'backend' => 'sjr_polling'
+        )
+      )
+      manager = SJR::WatchManager.new(root: dir, pid_file: '.sjr/watch.pid', log_file: '.sjr/watch.log',
+                                      process_helper: helper)
+
+      assert_equal true, manager.stop
+      assert_equal ['TERM', 456], helper.killed
+    end
+  end
+
   def test_stop_removes_pid_file
     Dir.mktmpdir do |dir|
       helper = FakeProcessHelper.new(alive_pids: [456], commands: { 456 => watcher_command_line })
@@ -84,9 +113,10 @@ class SJRWatchManagerTest < Minitest::Test
   class FakeProcessHelper
     attr_reader :spawned_command, :spawned_chdir, :spawned_env, :killed
 
-    def initialize(alive_pids: [], commands: {})
+    def initialize(alive_pids: [], commands: {}, start_tokens: {})
       @alive_pids = alive_pids
       @commands = commands
+      @start_tokens = start_tokens
     end
 
     def spawn(command, out:, err:, chdir:, env: {})
@@ -102,6 +132,10 @@ class SJRWatchManagerTest < Minitest::Test
 
     def command_line(pid)
       @commands[pid]
+    end
+
+    def start_token(pid)
+      @start_tokens[pid]
     end
 
     def kill(signal, pid)

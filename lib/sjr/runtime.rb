@@ -28,8 +28,8 @@ module SJR
       SJR::Detectors.watch_command(root:, skip_tests:)
     end
 
-    def resolve_jrebel(enabled:, agent_path:)
-      SJR::JRebel.resolve(enabled:, agent_path:)
+    def resolve_jrebel(enabled:, agent_path:, env: ENV)
+      SJR::JRebel.resolve(enabled:, agent_path:, env:)
     end
 
     def build_java_command(jar:, java_opts:, app_args:, profile:, jrebel_agent:, env: ENV)

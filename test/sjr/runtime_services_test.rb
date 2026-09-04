@@ -83,6 +83,7 @@ class SJRRuntimeServicesTest < Minitest::Test
       assert_equal expected, deps.watch_manager_instance.started_env
       assert_equal 'file', deps.java_env['DOTENV_ONLY']
       assert_equal 'configured', deps.java_env['PRECEDENCE']
+      assert_equal expected, deps.jrebel_env.slice('DOTENV_ONLY', 'PRECEDENCE')
     end
   end
 
@@ -181,7 +182,7 @@ class SJRRuntimeServicesTest < Minitest::Test
       @watch_command = nil
       @watch_paths = ['src/main/java', 'src/main/resources']
       @watch_interval = 1.0
-      @watch_debounce = 30.0
+      @watch_debounce = 1.0
       @watch_pid_file = '.sjr/watch.pid'
       @watch_log_file = '.sjr/watch.log'
     end
@@ -192,7 +193,7 @@ class SJRRuntimeServicesTest < Minitest::Test
   end
 
   class FakeDependencies
-    attr_reader :config, :app_manager, :watch_manager_instance, :ran_command_env, :java_env
+    attr_reader :config, :app_manager, :watch_manager_instance, :ran_command_env, :java_env, :jrebel_env
 
     def initialize(root:)
       @root = root
@@ -210,36 +211,37 @@ class SJRRuntimeServicesTest < Minitest::Test
       @config
     end
 
-    def find_jar(root:, explicit_jar:, config_jar:)
+    def find_jar(root:, **_options)
       File.join(root, 'app.jar')
     end
 
-    def build_command(root:, skip_tests: true)
+    def build_command(**_options)
       ['./mvnw', 'package', '-DskipTests']
     end
 
-    def watch_command(root:, skip_tests: true)
+    def watch_command(**_options)
       ['./mvnw', 'compile', '-DskipTests']
     end
 
-    def resolve_jrebel(enabled:, agent_path:)
+    def resolve_jrebel(**options)
+      @jrebel_env = options.fetch(:env, ENV)
       nil
     end
 
-    def build_java_command(jar:, java_opts:, app_args:, profile:, jrebel_agent:, env: ENV)
+    def build_java_command(jar:, env: ENV, **_options)
       @java_env = env
       ['java', '-jar', jar]
     end
 
-    def process_manager(root:, pid_file:, log_file:, jar:)
+    def process_manager(**_options)
       @app_manager
     end
 
-    def watch_manager(root:, pid_file:, log_file:)
+    def watch_manager(**_options)
       @watch_manager_instance
     end
 
-    def run_command(command, chdir:, env: {})
+    def run_command(command, env: {}, **_options)
       @ran_command = command
       @ran_command_env = env
       true
@@ -267,7 +269,7 @@ class SJRRuntimeServicesTest < Minitest::Test
       @pid
     end
 
-    def stop(force: false)
+    def stop(**_options)
       @stop_called = true
       @status = :stopped
       true
@@ -292,7 +294,7 @@ class SJRRuntimeServicesTest < Minitest::Test
       @status == :running
     end
 
-    def start_daemon(command, paths:, interval:, debounce:, env: {}, backend: 'sjr_polling')
+    def start_daemon(command, paths:, env: {}, backend: 'sjr_polling', **_options)
       @started_command = command
       @started_paths = paths
       @started_env = env

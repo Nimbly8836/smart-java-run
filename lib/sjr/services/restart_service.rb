@@ -48,8 +48,8 @@ module SJR
         app_manager = prepare_manager_for(project, config, @jar, module_selector:)
         watch_manager = prepare_watch_manager(project, config)
         watch_manager.stop
-        unless app_manager.stop
-          raise 'Process is still running; restart aborted (use force stop first)' if app_manager.status == :running
+        if !app_manager.stop && (app_manager.status == :running)
+          raise 'Process is still running; restart aborted (use force stop first)'
         end
 
         java_command = prepare_java_command(project, config, env:, jar: @jar, profile: @profile, jrebel: @jrebel,

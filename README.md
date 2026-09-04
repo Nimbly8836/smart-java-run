@@ -72,21 +72,19 @@ enabled = false
 agent_path = ""
 # Example native agent path: "/Users/me/Library/Application Support/JetBrains/IntelliJIdea2026.1/plugins/jr-ide-idea/jrebel6/lib/libjrebel64.dylib"
 
-[watch]
-enabled = false
-backend = "auto"
-reload_mode = "auto"
-restart_mode = "none"
-command = ""
-paths = ["src/main/java", "src/main/resources"]
-interval = 1.0
-debounce = 30.0
-pid_file = ".sjr/watch.pid"
-log_file = ".sjr/watch.log"
-
 [paths]
 pid_file = ".sjr/app.pid"
 log_file = ".sjr/app.log"
+```
+
+The entire `[watch]` section is optional. When omitted, sjr detects Java/resource source directories, selects the Maven or Gradle compile command, uses the polling backend, and applies `interval = 1.0` and `debounce = 1.0`. Add `[watch]` only when you need to override those defaults, for example:
+
+```toml
+[watch]
+# enabled = true              # unnecessary when [jrebel].enabled = true
+# paths = ["src/main/java"]   # auto-detected otherwise
+# command = "mvn compile"     # inferred otherwise
+# debounce = 1.0
 ```
 
 Run `sjr update` to add newly introduced default keys to an existing `sjr.toml` without overwriting your current values.
@@ -121,9 +119,20 @@ At startup, sjr automatically loads `.env` from the detected project root. The f
 
 ## JRebel
 
-Enable JRebel with `--jrebel` or `[jrebel].enabled = true`. `agent_path` supports both Java agents and native agents. `.jar` paths are passed as `-javaagent:<path>`, while `.dylib`, `.so`, and `.dll` paths are passed as `-agentpath:<path>`.
+Enable JRebel with `--jrebel`, `[jrebel].enabled = true`, or the shorthand `jrebel = true`. `agent_path` supports both Java agents and native agents. `.jar` paths are passed as `-javaagent:<path>`, while `.dylib`, `.so`, and `.dll` paths are passed as `-agentpath:<path>`.
 
 For example, either of these is valid:
+
+```toml
+jrebel = true
+```
+
+```toml
+[jrebel]
+enabled = true
+```
+
+Or configure an explicit agent path:
 
 ```toml
 [jrebel]
@@ -140,14 +149,25 @@ agent_path = "/Users/me/Library/Application Support/JetBrains/IntelliJIdea2026.1
 Agent lookup order is:
 
 1. `[jrebel].agent_path`
-2. `JREBEL_JAR`
-3. `JREBEL_HOME/jrebel.jar`
-4. `~/.jrebel/jrebel.jar`
-5. `~/jrebel/jrebel.jar`
+2. `JREBEL_LIB` (direct path to a native library or JAR)
+3. `JREBEL_JAR`
+4. Native libraries under `JREBEL_HOME/lib/` for the current OS (`libjrebel64.dylib`, `libjrebel64.so`, or `jrebel64.dll`)
+5. `JREBEL_HOME/jrebel.jar`
+6. `JREBEL_HOME/lib/jrebel.jar`
+7. `~/.jrebel/jrebel.jar`
+8. `~/jrebel/jrebel.jar`
+
+`JREBEL_LIB`, `JREBEL_JAR`, and `JREBEL_HOME` are read from the effective environment. That includes variables exported by the shell as well as values in the project `.env` file or `[env]` in `sjr.toml`. Therefore, with a standard JRebel installation, this is enough:
+
+```env
+JREBEL_HOME=/path/to/jrebel
+```
+
+No `agent_path` entry is needed.
 
 ## Watch Auto Compile
 
-Use `--watch` or `[watch].enabled = true` with JRebel to compile changed sources automatically. JRebel reloads compiled classes; `sjr` does not reload `.java` files directly.
+When JRebel is enabled with `--jrebel` or `[jrebel].enabled = true`, `sjr start` and `sjr restart` automatically start the watcher. `--watch` or `[watch].enabled = true` also enables watching without JRebel. There is currently no `--no-watch` option. JRebel reloads compiled classes; `sjr` does not reload `.java` files directly.
 
 Watch mode is debounced for bursty edits. When files keep changing, `sjr` waits until they have been quiet for `[watch].debounce` seconds, then runs a single compile. If more changes happen during that compile, `sjr` schedules one follow-up compile after the quiet window.
 
@@ -160,7 +180,7 @@ When `[watch].command` is empty, `sjr` infers a compile command:
 
 Watcher output goes to `.sjr/watch.log` in daemon mode. Stop the watcher with `sjr stop`. `backend = "sjr_polling"` uses the SJR watcher and debounce settings; `backend = "gradle_continuous"` is available for Gradle projects and runs Gradle's continuous build mode instead.
 
-When watch is enabled but `watch.paths` is not explicitly configured, the MCP smart-init/start flow infers source directories automatically from `**/src/main/java` and `**/src/main/resources` while excluding `target`, `build`, and `.sjr`.
+When watch is enabled but `watch.paths` is not explicitly configured, sjr infers source directories automatically from `**/src/main/java` and `**/src/main/resources` while excluding `target`, `build`, and `.sjr`. When `watch.command` is omitted, it infers the Maven or Gradle compile command.
 
 `sjr start --daemon` refuses to start a duplicate managed app or watcher when one is already running. Remove dangerous watch paths such as `target`, `target/classes`, `build`, or `build/classes`; those output directories can trigger compile loops and are rejected.
 
