@@ -50,7 +50,9 @@ module SJR
         return unless command
 
         command = apply_module_command(command, project, module_selector)
-        @dependencies.run_command(command, chdir: project.root, env:)
+        return if @dependencies.run_command(command, chdir: project.root, env:)
+
+        raise 'Build failed; application was not started'
       end
 
       def prepare_java_command(project, config, env:, jar: nil, profile: nil, jrebel: nil, module_selector: nil)

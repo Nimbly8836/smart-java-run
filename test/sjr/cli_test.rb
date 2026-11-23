@@ -230,6 +230,7 @@ class SJRCLITest < Minitest::Test
 
       assert_equal 0, result.exit_code
       assert_equal true, deps.manager.stop_force
+      assert_equal true, deps.watch_manager.stop_force
       assert_includes result.stdout.string, 'Stopped'
     end
   end
@@ -272,13 +273,44 @@ class SJRCLITest < Minitest::Test
       write_config(dir, "[app]\n")
       deps = FakeDependencies.new(root: dir)
       deps.manager.status = :running
-      deps.manager.stop_result = false
+      deps.manager.stop_error = SJR::ProcessShutdown::TimedOut.new('App is still running; stop timed out')
 
       result = run_cli(['stop'], start_dir: dir, deps:)
 
       assert_equal 1, result.exit_code
       assert_includes result.stderr.string, 'still running'
       refute_includes result.stdout.string, 'Not running'
+    end
+  end
+
+  def test_restart_aborts_when_watcher_does_not_stop
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      deps = FakeDependencies.new(root: dir)
+      deps.watch_manager.stop_error = SJR::ProcessShutdown::TimedOut.new('Watcher is still running')
+
+      result = run_cli(['restart'], start_dir: dir, deps:)
+
+      assert_equal 1, result.exit_code
+      assert_includes result.stderr.string, 'Building app before restart'
+      assert_includes result.stderr.string, 'Restart aborted: Watcher is still running'
+      assert_nil deps.manager.started_command
+    end
+  end
+
+  def test_restart_leaves_processes_alone_when_build_fails
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      deps = FakeDependencies.new(root: dir)
+      deps.build_result = false
+
+      result = run_cli(['restart'], start_dir: dir, deps:)
+
+      assert_equal 1, result.exit_code
+      assert_includes result.stderr.string, 'Build failed'
+      refute deps.manager.stop_called
+      refute deps.watch_manager.stop_called
+      assert_nil deps.manager.started_command
     end
   end
 
@@ -291,7 +323,9 @@ class SJRCLITest < Minitest::Test
       status = run_cli(['status'], start_dir: dir, deps:)
 
       assert_equal 0, status.exit_code
-      assert_includes status.stdout.string, 'running'
+      assert_equal "running\nPID: 123\nListening TCP ports: 8081, 9000\n", status.stdout.string
+      deps.manager.listening_ports = nil
+      assert_includes run_cli(['status'], start_dir: dir, deps:).stdout.string, 'unavailable (check lsof)'
     end
   end
 
@@ -578,12 +612,13 @@ class SJRCLITest < Minitest::Test
                 :started_foreground_watch_command, :started_foreground_watch_debounce,
                 :started_foreground_watch_env,
                 :ran_attached, :manager_jar, :mcp_server_started
-    attr_accessor :global_entries
+    attr_accessor :global_entries, :build_result
 
     def initialize(root:, jar_available: true)
       @root = root
       @jar_path = File.join(root, 'app.jar')
       @jar_available = jar_available
+      @build_result = true
       @manager = FakeManager.new(root)
       @watch_manager = FakeWatchManager.new
     end
@@ -646,8 +681,8 @@ class SJRCLITest < Minitest::Test
     def run_command(command, env: {}, **_options)
       @ran_command = command
       @ran_command_env = env
-      @jar_available = true
-      true
+      @jar_available = true if @build_result
+      @build_result
     end
 
     def run_foreground(command, env: {}, **_options)
@@ -683,8 +718,9 @@ class SJRCLITest < Minitest::Test
   end
 
   class FakeWatchManager
-    attr_reader :started_command, :started_paths, :started_interval, :started_debounce, :started_env, :started_backend
-    attr_accessor :status
+    attr_reader :started_command, :started_paths, :started_interval, :started_debounce, :started_env, :started_backend,
+                :stop_force
+    attr_accessor :status, :stop_error
 
     def initialize
       @status = :stopped
@@ -704,8 +740,11 @@ class SJRCLITest < Minitest::Test
       @status == :running
     end
 
-    def stop
+    def stop(force: false)
       @stop_called = true
+      @stop_force = force
+      raise @stop_error if @stop_error
+
       true
     end
 
@@ -716,12 +755,16 @@ class SJRCLITest < Minitest::Test
 
   class FakeManager
     attr_reader :log_path, :started_command, :started_env, :stop_force
-    attr_accessor :stop_result, :status
+    attr_accessor :stop_error, :status, :listening_ports
 
     def initialize(root)
       @log_path = File.join(root, '.sjr', 'app.log')
       @status = :stopped
-      @stop_result = true
+      @listening_ports = [8081, 9000]
+    end
+
+    def status_details
+      { status: @status, pid: 123, listening_ports: @listening_ports }
     end
 
     def running?
@@ -737,7 +780,9 @@ class SJRCLITest < Minitest::Test
     def stop(force: false)
       @stop_called = true
       @stop_force = force
-      @stop_result
+      raise @stop_error if @stop_error
+
+      true
     end
 
     def stop_called

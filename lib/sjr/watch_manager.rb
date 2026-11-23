@@ -11,21 +11,19 @@ module SJR
 
     attr_reader :log_path
 
-    def initialize(root:, pid_file:, log_file:, process_helper: DefaultProcessHelper.new)
+    def initialize(root:, pid_file:, log_file:, process_helper: DefaultProcessHelper.new,
+                   sleep_interval: 0.1, stop_checks: nil)
       @root = root
       @pid_file = File.expand_path(pid_file, root)
       @log_path = File.expand_path(log_file, root)
       @metadata_file = "#{@pid_file}.meta"
       @process_helper = process_helper
       @identity = SJR::ProcessIdentity.new(process_helper:)
+      @shutdown = SJR::ProcessShutdown.new(process_helper:, sleep_interval:, stop_checks:)
     end
 
     def running?
-      pid = read_pid
-      return false unless pid && @process_helper.alive?(pid)
-      return false if metadata_file_present? && !identity_matches?(pid)
-
-      process_matches?(pid)
+      status == :running
     end
 
     def status
@@ -46,7 +44,7 @@ module SJR
       raise AlreadyRunning, 'Watcher already running' if current_status == :running
       raise UnsafeProcess, 'Cannot verify managed watcher identity' if current_status == :unknown
 
-      FileUtils.rm_f(@pid_file) if current_status == :stale
+      clear_state_files
       FileUtils.mkdir_p(File.dirname(@pid_file))
       FileUtils.mkdir_p(File.dirname(@log_path))
 
@@ -75,25 +73,32 @@ module SJR
       end
     end
 
-    def stop
+    def stop(force: false)
       pid = read_pid
-      unless pid
+      unless pid && verify_for_stop(pid)
         clear_state_files
         return false
       end
-      unless @process_helper.alive?(pid)
-        clear_state_files
-        return false
-      end
-      raise UnsafeProcess, "Cannot verify watcher identity for PID #{pid}" if status == :unknown
-      raise UnsafeProcess, "PID #{pid} does not appear to be a managed watcher" unless process_matches?(pid)
 
-      @process_helper.kill('TERM', pid)
+      @shutdown.call(pid, force:, name: 'Watcher') { verify_for_stop(pid) }
       clear_state_files
       true
     end
 
     private
+
+    def verify_for_stop(pid)
+      return false unless @process_helper.alive?(pid)
+
+      if metadata_file_present? && !identity_matches?(pid)
+        raise UnsafeProcess, "Cannot verify watcher identity for PID #{pid}"
+      end
+      return true if process_matches?(pid)
+
+      return false unless @process_helper.alive?(pid)
+
+      raise UnsafeProcess, "PID #{pid} does not appear to be a managed watcher"
+    end
 
     def watcher_command(command, paths, interval, debounce)
       [
@@ -112,10 +117,12 @@ module SJR
     end
 
     def read_pid
-      return nil unless File.exist?(@pid_file)
+      text = File.read(@pid_file).strip
+      return nil unless text.match?(/\A[0-9]+\z/)
 
-      Integer(File.read(@pid_file).strip)
-    rescue ArgumentError
+      pid = Integer(text, 10)
+      pid if pid.positive?
+    rescue ArgumentError, Errno::ENOENT
       nil
     end
 
@@ -165,42 +172,6 @@ module SJR
       @watcher_script ||= File.expand_path('../../bin/sjr', __dir__)
     end
 
-    class DefaultProcessHelper
-      def spawn(command, out:, err:, chdir:, env: {})
-        Process.spawn(env, *command, out:, err:, chdir:, pgroup: true)
-      end
-
-      def kill(signal, pid)
-        Process.kill(signal, pid)
-      rescue Errno::ESRCH
-        nil
-      end
-
-      def alive?(pid)
-        Process.kill(0, pid)
-        true
-      rescue Errno::ESRCH
-        false
-      rescue Errno::EPERM
-        true
-      end
-
-      def start_token(pid)
-        if File.readable?("/proc/#{pid}/stat")
-          stat = File.read("/proc/#{pid}/stat")
-          stat[stat.rindex(')') + 2..].to_s.split.fetch(19)
-        else
-          `ps -p #{pid} -o lstart=`.strip
-        end
-      end
-
-      def command_line(pid)
-        if File.readable?("/proc/#{pid}/cmdline")
-          File.read("/proc/#{pid}/cmdline").tr("\0", ' ')
-        else
-          `ps -p #{pid} -o command=`.strip
-        end
-      end
-    end
+    DefaultProcessHelper = SJR::ProcessManager::DefaultProcessHelper
   end
 end

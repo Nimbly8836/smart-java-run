@@ -16,14 +16,12 @@ module SJR
 
         manager = prepare_manager_for(project, config, nil, allow_missing_jar: true)
         watch_manager = prepare_watch_manager(project, config)
+        app_details = manager.status_details
         SJR::ServiceResponse.ok(
           action: "status",
           project_root: project.root,
           data: {
-            app: {
-              status: normalize_status(manager.status),
-              log_path: manager.log_path
-            },
+            app: app_details.merge(status: normalize_status(app_details[:status]), log_path: manager.log_path),
             watch: {
               status: normalize_status(watch_manager.status),
               log_path: watch_manager.log_path,

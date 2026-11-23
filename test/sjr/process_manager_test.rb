@@ -468,6 +468,37 @@ class SJRProcessManagerTest < Minitest::Test
     end
   end
 
+  def test_force_stop_keeps_state_if_process_survives_kill
+    Dir.mktmpdir do |dir|
+      pid_file = write_pid(dir, 123)
+      helper = FakeProcessHelper.new(alive_pids: [123], commands: { 123 => "java -jar #{File.join(dir, "app.jar")}" })
+      helper.survive_kill = true
+      manager = manager(dir, pid_file:, helper:)
+
+      error = assert_raises(SJR::ProcessShutdown::TimedOut) { manager.stop(force: true) }
+
+      assert_includes error.message, "still running"
+      assert_equal [["TERM", 123], ["KILL", 123]], helper.kills
+      assert File.exist?(pid_file)
+    end
+  end
+
+  def test_force_stop_does_not_kill_reused_pid_with_identical_command
+    Dir.mktmpdir do |dir|
+      pid_file = write_pid(dir, 123)
+      helper = FakeProcessHelper.new(alive_pids: [123], commands: { 123 => "java -jar #{File.join(dir, "app.jar")}" })
+      helper.token = 'initial-token'
+      helper.on_term = -> { helper.token = 'reused-token' }
+      File.write("#{pid_file}.meta", JSON.generate(version: 1, pid: 123, start_token: helper.token))
+      manager = manager(dir, pid_file:, helper:)
+
+      assert_raises(SJR::ProcessManager::UnsafeProcess) { manager.stop(force: true) }
+
+      assert_equal [["TERM", 123]], helper.kills
+      assert File.exist?(pid_file)
+    end
+  end
+
   private
 
   def assert_unknown_status_for(command:)
@@ -535,7 +566,7 @@ class SJRProcessManagerTest < Minitest::Test
   end
 
   class FakeProcessHelper
-    attr_accessor :exit_after_term
+    attr_accessor :exit_after_term, :survive_kill, :token, :on_term
     attr_reader :kills, :spawned_command, :spawned_chdir, :spawned_env,
                 :alive_checks, :command_line_requests
 
@@ -572,9 +603,14 @@ class SJRProcessManagerTest < Minitest::Test
       @spawn_pid
     end
 
+    def start_token(_pid)
+      @token
+    end
+
     def kill(signal, pid)
       @kills << [signal, pid]
-      @alive_pids.delete(pid) if signal == "KILL" || (signal == "TERM" && exit_after_term)
+      @on_term&.call if signal == "TERM"
+      @alive_pids.delete(pid) if (signal == "KILL" && !survive_kill) || (signal == "TERM" && exit_after_term)
     end
   end
 end

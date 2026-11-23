@@ -105,7 +105,7 @@ module SJR
           restart   Stop then start the app
           list      List SJR projects/statuses (--global for running processes)
           inspect   Show project, JAR, build, and watch plan
-          status    Show daemon status
+          status    Show daemon status and listening TCP ports
           logs      Show daemon logs
           init      Write a default sjr.toml
           update    Add missing default keys to sjr.toml
@@ -385,14 +385,14 @@ module SJR
 
     def stop(argv)
       options = parse_stop_options(argv)
-      _project, config, manager = prepare_manager(allow_missing_jar: true)
+      project, config, manager = prepare_manager(allow_missing_jar: true)
+      watch_manager = prepare_watch_manager(project, config)
 
-      watch_manager = prepare_watch_manager(_project, config)
-      watch_manager.stop
-
-      return stop_timeout(manager) unless manager.stop(force: options[:force])
-
-      @stdout.puts "Stopped #{config.app_name}"
+      progress("Stopping #{config.app_name} and watcher (if running)...")
+      watch_stopped = watch_manager.stop(force: options[:force])
+      app_stopped = manager.stop(force: options[:force])
+      @stdout.puts 'Stopped watcher' if watch_stopped
+      @stdout.puts(app_stopped ? "Stopped #{config.app_name}" : 'Not running')
       0
     end
 
@@ -406,38 +406,38 @@ module SJR
       watch_paths = resolve_watch_paths(project, config, watch_enabled)
       validate_watch_paths!(watch_paths) if watch_enabled
       env = environment_for(project, config)
+      progress("Building #{config.app_name} before restart...") if config.build == 'auto'
       build(project, config, env:, module_selector:)
       manager = prepare_manager_for(project, config, options[:jar], module_selector:)
       watch_manager = prepare_watch_manager(project, config)
       java_command = prepare_command(project, config, options, env:, module_selector:)
+      progress("Stopping #{config.app_name} and watcher (if running)...")
       watch_manager.stop
-      ensure_stopped_for_restart!(manager)
+      manager.stop
       pid = manager.start_daemon(java_command, env:)
       @stdout.puts "Restarted #{config.app_name} (pid #{pid})"
       start_watch_daemon(project, config, watch_paths, env:, module_selector:, backend: watch_backend) if watch_enabled
       0
+    rescue SJR::ProcessShutdown::TimedOut => error
+      @stderr.puts "Restart aborted: #{error.message}"
+      1
     end
 
-    def ensure_stopped_for_restart!(manager)
-      return if manager.stop
-      return unless manager.status == :running
-
-      raise 'Process is still running; restart aborted (use sjr stop --force)'
-    end
-
-    def stop_timeout(manager)
-      if manager.status == :running
-        @stderr.puts 'Process is still running; stop timed out (use --force)'
-        return 1
-      end
-
-      @stdout.puts 'Not running'
-      0
+    def progress(message)
+      @stderr.puts message
+      @stderr.flush
     end
 
     def status
       _project, _config, manager = prepare_manager(allow_missing_jar: true)
-      @stdout.puts manager.status
+      details = manager.status_details
+      @stdout.puts details[:status]
+      if details[:pid]
+        @stdout.puts "PID: #{details[:pid]}"
+        ports = details[:listening_ports]
+        text = ports.nil? ? 'unavailable (check lsof)' : ports.empty? ? 'none' : ports.join(', ')
+        @stdout.puts "Listening TCP ports: #{text}"
+      end
       0
     end
 
@@ -642,7 +642,9 @@ module SJR
       return unless command
 
       command = apply_module_command(command, project_type(project), module_selector, root: project.root)
-      @dependencies.run_command(command, chdir: project.root, env:)
+      return if @dependencies.run_command(command, chdir: project.root, env:)
+
+      raise 'Build failed; application was not started'
     end
 
     def ensure_app_not_running!(manager, config)

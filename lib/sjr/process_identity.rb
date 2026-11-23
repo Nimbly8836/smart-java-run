@@ -19,7 +19,7 @@ module SJR
       return :mismatched if record['start_token'].to_s.empty?
 
       token = start_token(pid)
-      return :unknown unless token
+      return :unverifiable unless token
 
       token == record['start_token'] ? :matching : :mismatched
     end

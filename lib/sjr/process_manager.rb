@@ -5,8 +5,6 @@ require 'json'
 
 module SJR
   class ProcessManager
-    DEFAULT_STOP_TIMEOUT = 10.0
-
     class UnsafeProcess < StandardError; end
     class AlreadyRunning < StandardError; end
 
@@ -22,8 +20,7 @@ module SJR
       @metadata_file = "#{@pid_file}.meta"
       @process_helper = process_helper
       @identity = SJR::ProcessIdentity.new(process_helper:)
-      @sleep_interval = sleep_interval
-      @stop_checks = stop_checks || default_stop_checks(sleep_interval)
+      @shutdown = SJR::ProcessShutdown.new(process_helper:, sleep_interval:, stop_checks:)
     end
 
     def running?
@@ -31,17 +28,12 @@ module SJR
     end
 
     def status
-      return :stopped unless File.exist?(@pid_file)
+      managed_status.first
+    end
 
-      pid = read_pid
-      return :stale unless pid
-
-      state, = process_state(pid)
-      case state
-      when :matching then :running
-      when :unverifiable then :unknown
-      else :stale
-      end
+    def status_details
+      state, pid = managed_status
+      { status: state, pid:, listening_ports: pid ? SJR::ListeningPorts.call(pid) : [] }
     end
 
     def start_daemon(command, env: {})
@@ -81,33 +73,47 @@ module SJR
         return false
       end
 
-      state, expected_jar = process_state(pid)
-      if state == :dead
+      unless verify_for_stop(pid)
         clear_state_files
         return false
       end
-      raise UnsafeProcess, "Cannot verify managed process identity for PID #{pid}" if state == :unverifiable
-      raise UnsafeProcess, "PID #{pid} does not appear to be #{expected_jar}" if state == :mismatched
 
-      @process_helper.kill('TERM', pid)
-      return stopped(pid) if wait_until_stopped(pid)
-      return false unless force
-
-      @process_helper.kill('KILL', pid)
-      stopped(pid)
+      @shutdown.call(pid, force:, name: 'App') { verify_for_stop(pid) }
+      clear_state_files
+      true
     end
 
     private
 
-    def read_pid
-      return nil unless File.exist?(@pid_file)
+    def managed_status
+      pid = read_pid
+      return [File.exist?(@pid_file) ? :stale : :stopped, nil] unless pid
 
+      state, = process_state(pid)
+      case state
+      when :matching then [:running, pid]
+      when :unverifiable then [:unknown, nil]
+      else [:stale, nil]
+      end
+    end
+
+    def verify_for_stop(pid)
+      state, expected_jar = process_state(pid)
+      case state
+      when :dead then false
+      when :matching then true
+      when :mismatched then raise UnsafeProcess, "PID #{pid} does not appear to be #{expected_jar}"
+      else raise UnsafeProcess, "Cannot verify managed process identity for PID #{pid}"
+      end
+    end
+
+    def read_pid
       text = File.read(@pid_file).strip
       return nil unless text.match?(/\A[0-9]+\z/)
 
       pid = Integer(text, 10)
       pid.positive? ? pid : nil
-    rescue ArgumentError
+    rescue ArgumentError, Errno::ENOENT
       nil
     end
 
@@ -172,26 +178,6 @@ module SJR
       File.expand_path(command[jar_index + 1], @root)
     end
 
-    def default_stop_checks(sleep_interval)
-      return 1 if sleep_interval <= 0
-
-      (DEFAULT_STOP_TIMEOUT / sleep_interval).ceil
-    end
-
-    def wait_until_stopped(pid)
-      @stop_checks.times do
-        return true unless @process_helper.alive?(pid)
-
-        sleep @sleep_interval
-      end
-      false
-    end
-
-    def stopped(pid)
-      clear_state_files
-      !@process_helper.alive?(pid)
-    end
-
     def clear_state_files
       FileUtils.rm_f(@pid_file)
       FileUtils.rm_f(@jar_file)
@@ -201,7 +187,8 @@ module SJR
     class DefaultProcessHelper
       def alive?(pid)
         Process.kill(0, pid)
-        true
+        state = proc_stat(pid)&.first || ps(pid, 'stat')
+        !state.start_with?('Z')
       rescue Errno::ESRCH
         false
       rescue Errno::EPERM
@@ -209,28 +196,39 @@ module SJR
       end
 
       def start_token(pid)
-        if File.readable?("/proc/#{pid}/stat")
-          stat = File.read("/proc/#{pid}/stat")
-          stat[stat.rindex(')') + 2..].to_s.split.fetch(19)
-        else
-          `ps -p #{pid} -o lstart=`.strip
-        end
+        proc_stat(pid)&.fetch(19) || ps(pid, 'lstart')
       end
 
       def command_line(pid)
         if File.readable?("/proc/#{pid}/cmdline")
           File.read("/proc/#{pid}/cmdline").tr("\0", ' ')
         else
-          `ps -p #{pid} -o command=`.strip
+          ps(pid, 'command')
         end
       end
 
       def spawn(command, out:, err:, chdir:, env: {})
-        Process.spawn(env, *command, out:, err:, chdir:, pgroup: true)
+        executable, *args = command
+        pid = Process.spawn(env, [executable, executable], *args, out:, err:, chdir:, pgroup: true)
+        Process.detach(pid)
+        pid
       end
 
       def kill(signal, pid)
         Process.kill(signal, pid)
+      end
+
+      private
+
+      def proc_stat(pid)
+        stat = File.read("/proc/#{pid}/stat")
+        stat[stat.rindex(')') + 2..].split
+      rescue Errno::ENOENT, Errno::EACCES
+        nil
+      end
+
+      def ps(pid, field)
+        IO.popen(['ps', '-ww', '-p', pid.to_s, '-o', "#{field}="], err: File::NULL, &:read).strip
       end
     end
   end

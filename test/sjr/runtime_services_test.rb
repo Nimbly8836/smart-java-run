@@ -17,6 +17,8 @@ class SJRRuntimeServicesTest < Minitest::Test
 
       assert_equal true, result[:ok]
       assert_equal 'running', result[:data][:app][:status]
+      assert_equal 123, result[:data][:app][:pid]
+      assert_equal [8081], result[:data][:app][:listening_ports]
       assert_equal 'stopped', result[:data][:watch][:status]
       assert_equal File.join(dir, 'sjr.toml'), result[:data][:config][:path]
     end
@@ -118,6 +120,19 @@ class SJRRuntimeServicesTest < Minitest::Test
 
       assert_equal false, result[:ok]
       assert_equal 'CONFIRM_REQUIRED', result[:error][:code]
+    end
+  end
+
+  def test_stop_returns_an_error_when_app_does_not_exit
+    Dir.mktmpdir do |dir|
+      deps = FakeDependencies.new(root: dir)
+      deps.app_manager.stop_error = SJR::ProcessShutdown::TimedOut.new('App is still running')
+
+      result = SJR::Services::StopService.new(project_root: dir, confirm: true, dependencies: deps).call
+
+      refute result[:ok]
+      assert_equal 'STOP_TIMEOUT', result[:error][:code]
+      assert_equal 'App is still running', result[:error][:message]
     end
   end
 
@@ -250,7 +265,7 @@ class SJRRuntimeServicesTest < Minitest::Test
 
   class FakeProcessManager
     attr_reader :log_path, :started_command, :started_env
-    attr_accessor :status
+    attr_accessor :status, :stop_error
 
     def initialize(log_path, pid)
       @log_path = log_path
@@ -269,7 +284,13 @@ class SJRRuntimeServicesTest < Minitest::Test
       @pid
     end
 
+    def status_details
+      { status: @status, pid: @pid, listening_ports: [8081] }
+    end
+
     def stop(**_options)
+      raise @stop_error if @stop_error
+
       @stop_called = true
       @status = :stopped
       true
@@ -303,7 +324,7 @@ class SJRRuntimeServicesTest < Minitest::Test
       @pid
     end
 
-    def stop
+    def stop(**_options)
       @stop_called = true
       @status = :stopped
       true

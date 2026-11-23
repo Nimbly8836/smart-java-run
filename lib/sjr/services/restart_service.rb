@@ -47,13 +47,10 @@ module SJR
         build(project, config, env:, module_selector:)
         app_manager = prepare_manager_for(project, config, @jar, module_selector:)
         watch_manager = prepare_watch_manager(project, config)
-        watch_manager.stop
-        if !app_manager.stop && (app_manager.status == :running)
-          raise 'Process is still running; restart aborted (use force stop first)'
-        end
-
         java_command = prepare_java_command(project, config, env:, jar: @jar, profile: @profile, jrebel: @jrebel,
                                                              module_selector:)
+        watch_manager.stop
+        app_manager.stop
         app_pid = app_manager.start_daemon(java_command, env:)
 
         watch_data = { restarted: false, enabled: false, inferred: false, backend: nil, paths: [] }
@@ -89,6 +86,9 @@ module SJR
             watch: watch_data
           }
         )
+      rescue SJR::ProcessShutdown::TimedOut => error
+        SJR::ServiceResponse.error(action: 'restart', project_root: @project_root, code: 'STOP_TIMEOUT',
+                                   message: "Restart aborted: #{error.message}")
       rescue StandardError => e
         code = e.message == 'No runnable jar found' ? 'NO_RUNNABLE_JAR' : 'VALIDATION_ERROR'
         SJR::ServiceResponse.error(action: 'restart', project_root: @project_root, code:, message: e.message)

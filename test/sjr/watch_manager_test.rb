@@ -3,6 +3,7 @@
 require 'test_helper'
 require 'fileutils'
 require 'tmpdir'
+require 'timeout'
 
 class SJRWatchManagerTest < Minitest::Test
   def test_start_daemon_refuses_when_watcher_is_already_running
@@ -106,6 +107,31 @@ class SJRWatchManagerTest < Minitest::Test
     end
   end
 
+  def test_stop_waits_for_the_watcher_to_finish_shutdown
+    Dir.mktmpdir do |dir|
+      manager = SJR::WatchManager.new(root: dir, pid_file: 'watch.pid', log_file: 'watch.log')
+      script = File.join(dir, 'watch.rb')
+      File.write(script, <<~RUBY)
+        trap('TERM') { sleep 0.2; File.write('exited', 'yes'); exit }
+        File.write('ready', 'yes')
+        sleep
+      RUBY
+      pid = manager.start_daemon([RbConfig.ruby, script], paths: [], interval: 1, debounce: 1, backend: 'gradle_continuous')
+      Timeout.timeout(3) { sleep 0.01 until File.exist?(File.join(dir, 'ready')) }
+
+      assert manager.stop
+      pid = nil
+      assert File.exist?(File.join(dir, 'exited')), 'stop returned before the watcher finished shutting down'
+      refute File.exist?(File.join(dir, 'watch.pid'))
+    ensure
+      begin
+        Process.kill('KILL', pid) if pid
+      rescue Errno::ESRCH
+        # The fixture process has already exited.
+      end
+    end
+  end
+
   def watcher_command_line
     "#{RbConfig.ruby} #{File.expand_path('../../bin/sjr', __dir__)} watcher --command mvn\\u0000compile"
   end
@@ -140,6 +166,7 @@ class SJRWatchManagerTest < Minitest::Test
 
     def kill(signal, pid)
       @killed = [signal, pid]
+      @alive_pids.delete(pid)
     end
   end
 end

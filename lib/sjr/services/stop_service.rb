@@ -20,7 +20,7 @@ module SJR
 
         app_manager = prepare_manager_for(project, config, nil, allow_missing_jar: true)
         watch_manager = prepare_watch_manager(project, config)
-        watch_stopped = watch_manager.stop
+        watch_stopped = watch_manager.stop(force: @force)
         app_stopped = app_manager.stop(force: @force)
 
         SJR::ServiceResponse.ok(
@@ -31,7 +31,9 @@ module SJR
             watch: { stopped: watch_stopped == true }
           }
         )
-      rescue SJR::ProcessManager::UnsafeProcess => error
+      rescue SJR::ProcessShutdown::TimedOut => error
+        SJR::ServiceResponse.error(action: "stop", project_root: @project_root, code: "STOP_TIMEOUT", message: error.message)
+      rescue SJR::ProcessManager::UnsafeProcess, SJR::WatchManager::UnsafeProcess, SystemCallError => error
         SJR::ServiceResponse.error(action: "stop", project_root: @project_root, code: "VALIDATION_ERROR", message: error.message)
       end
 
