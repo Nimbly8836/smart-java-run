@@ -220,6 +220,9 @@ module SJR
       @stdout.puts "JAR: #{data[:jars][:selected] || '-'} (#{data[:jars][:selection_reason]})"
       @stdout.puts "Build: #{Array(data[:build][:command]).join(' ')}"
       @stdout.puts "Watch: #{data[:watch][:backend]} / compile=#{data[:watch][:compile_mode]} / restart=#{data[:watch][:restart_mode]} / reload=#{data[:watch][:reload_mode]}"
+      @stdout.puts "Watch paths (#{data[:watch][:inferred] ? 'auto' : 'configured'}): #{data[:watch][:paths].length}"
+      @stdout.puts "JRebel mapping: #{data[:jrebel][:mapping]}"
+      Array(result[:warnings]).each { |warning| @stdout.puts "Warning: #{warning}" }
       @stdout.puts "JAR candidates: #{data[:jars][:candidates].length}"
     end
 
@@ -355,7 +358,7 @@ module SJR
       end
 
       env = environment_for(project, config)
-      build(project, config, env:, module_selector:)
+      build(project, config, env:, module_selector:, jrebel: jrebel_enabled?(options, config))
       manager = prepare_manager_for(project, config, options[:jar], module_selector:)
       java_command = prepare_command(project, config, options, env:, module_selector:)
 
@@ -407,7 +410,7 @@ module SJR
       validate_watch_paths!(watch_paths) if watch_enabled
       env = environment_for(project, config)
       progress("Building #{config.app_name} before restart...") if config.build == 'auto'
-      build(project, config, env:, module_selector:)
+      build(project, config, env:, module_selector:, jrebel: jrebel_enabled?(options, config))
       manager = prepare_manager_for(project, config, options[:jar], module_selector:)
       watch_manager = prepare_watch_manager(project, config)
       java_command = prepare_command(project, config, options, env:, module_selector:)
@@ -635,13 +638,15 @@ module SJR
       SJR::EnvironmentLoader.load(root: project.root, overrides: config.env)
     end
 
-    def build(project, config, env:, module_selector: nil)
+    def build(project, config, env:, module_selector: nil, jrebel: false)
       return unless config.build == 'auto'
 
       command = @dependencies.build_command(root: project.root, skip_tests: config.skip_tests)
       return unless command
 
-      command = apply_module_command(command, project_type(project), module_selector, root: project.root)
+      type = project_type(project)
+      command = apply_module_command(command, type, module_selector, root: project.root)
+      SJR::MavenJRebel.prepare(project.root, command, project_type: type, enabled: jrebel)
       return if @dependencies.run_command(command, chdir: project.root, env:)
 
       raise 'Build failed; application was not started'

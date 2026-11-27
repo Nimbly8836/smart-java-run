@@ -93,6 +93,9 @@ class SJRRuntimeServicesTest < Minitest::Test
     Dir.mktmpdir do |dir|
       deps = FakeDependencies.new(root: dir)
       deps.config.jrebel_enabled = true
+      File.write(File.join(dir, 'pom.xml'), '<project><modules><module>zxkj-server</module></modules></project>')
+      FileUtils.mkdir_p(File.join(dir, 'zxkj-server/src/main/java'))
+      File.write(File.join(dir, 'zxkj-server/pom.xml'), '<project/>')
       inference = lambda { |*|
         { ok: true,
           data: { inferred: true, project_type: :maven,
@@ -107,6 +110,9 @@ class SJRRuntimeServicesTest < Minitest::Test
 
       assert_equal true, result[:ok]
       assert_equal true, result[:data][:watch][:started]
+      mapping = REXML::Document.new(File.read(File.join(dir, 'zxkj-server/target/classes/rebel.xml')))
+      assert_equal File.join(dir, 'zxkj-server/target/classes'), mapping.root.elements['classpath/dir']['name']
+      assert_equal '**/*.class', mapping.root.elements['classpath/dir/include']['name']
       assert_equal ['zxkj-server/src/main/java', 'zxkj-server/src/main/resources'],
                    deps.watch_manager_instance.started_paths
     end

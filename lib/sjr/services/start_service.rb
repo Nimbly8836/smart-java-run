@@ -41,7 +41,7 @@ module SJR
         end
 
         env = environment_for(project, config)
-        build(project, config, env:, module_selector:)
+        build(project, config, env:, module_selector:, jrebel: @jrebel)
         app_manager = prepare_manager_for(project, config, @jar, module_selector:)
         java_command = prepare_java_command(project, config, env:, jar: @jar, profile: @profile, jrebel: @jrebel,
                                                              module_selector:)

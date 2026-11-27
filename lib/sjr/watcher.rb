@@ -23,6 +23,8 @@ module SJR
     end
 
     def run
+      @output.puts "[sjr-watch] watching #{@paths.length} source paths (interval #{@interval}s, debounce #{@debounce}s)"
+      @output.flush
       loop do
         sleep @interval
         tick
@@ -80,7 +82,10 @@ module SJR
       @dirty = false
       @last_change_at = nil
       @output.puts "[sjr-watch] running #{@command.join(' ')}"
-      @runner.call(@command, chdir: @root, output: @output, env: @env)
+      @output.flush
+      success = @runner.call(@command, chdir: @root, output: @output, env: @env)
+      @output.puts(success ? '[sjr-watch] compile succeeded' : '[sjr-watch] compile failed')
+      @output.flush
       post_compile = snapshot
       record_change(post_compile) if changed?(post_compile)
     ensure

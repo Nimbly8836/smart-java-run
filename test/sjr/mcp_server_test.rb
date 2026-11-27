@@ -2,6 +2,8 @@
 
 require "test_helper"
 require "json"
+require "tmpdir"
+require "fileutils"
 
 class SJRMCPServerTest < Minitest::Test
   def test_initialize_returns_server_capabilities
@@ -44,6 +46,28 @@ class SJRMCPServerTest < Minitest::Test
     assert_equal true, response["result"]["structuredContent"]["ok"]
     assert_equal "status", response["result"]["structuredContent"]["action"]
     assert_includes response["result"]["content"][0]["text"], '"ok":true'
+  end
+
+  def test_discover_reports_automatic_jrebel_mapping_and_watch_paths
+    Dir.mktmpdir do |root|
+      File.write(File.join(root, 'pom.xml'), '<project><modules><module>biz</module></modules></project>')
+      File.write(File.join(root, 'sjr.toml'), "[jrebel]\nenabled = true\n")
+      FileUtils.mkdir_p(File.join(root, 'biz/src/main/java'))
+      File.write(File.join(root, 'biz/pom.xml'), '<project/>')
+
+      response = SJR::MCP::Server.new.handle_request(
+        'id' => 4, 'method' => 'tools/call',
+        'params' => { 'name' => 'sjr_discover', 'arguments' => { 'projectRoot' => root } }
+      )
+      data = response.dig('result', 'structuredContent', 'data')
+
+      refute_nil data, response.inspect
+      assert_equal ['biz/src/main/java'], data.dig('watch', 'paths')
+      assert_equal true, data.dig('watch', 'inferred')
+      assert_equal true, data.dig('watch', 'enabled')
+      assert_equal 'maven_classes', data.dig('jrebel', 'mapping')
+      refute File.exist?(File.join(root, 'biz/target/classes/rebel.xml'))
+    end
   end
 
   class FakeServiceFactory

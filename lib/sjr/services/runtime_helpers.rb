@@ -43,13 +43,15 @@ module SJR
         SJR::EnvironmentLoader.load(root: project.root, overrides: config.env)
       end
 
-      def build(project, config, env:, module_selector: nil)
+      def build(project, config, env:, module_selector: nil, jrebel: nil)
         return unless config.build == 'auto'
 
         command = @dependencies.build_command(root: project.root, skip_tests: config.skip_tests)
         return unless command
 
         command = apply_module_command(command, project, module_selector)
+        enabled = jrebel.nil? ? config.jrebel_enabled : jrebel
+        SJR::MavenJRebel.prepare(project.root, command, project_type: project_type(project), enabled:)
         return if @dependencies.run_command(command, chdir: project.root, env:)
 
         raise 'Build failed; application was not started'

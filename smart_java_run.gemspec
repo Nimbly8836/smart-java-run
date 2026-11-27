@@ -17,6 +17,7 @@ Gem::Specification.new do |spec|
   spec.require_paths = ['lib']
 
   spec.add_dependency 'dotenv', '~> 3.2'
+  spec.add_dependency 'rexml', '~> 3.4', '>= 3.4.4'
   spec.add_dependency 'toml-rb'
 
   spec.add_development_dependency 'minitest'

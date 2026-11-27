@@ -165,6 +165,8 @@ JREBEL_HOME=/path/to/jrebel
 
 No `agent_path` entry is needed.
 
+For Maven projects with `[app].build = "auto"`, enabling JRebel writes a `rebel.xml` into each standard Java reactor module’s `target/classes` before `package`, preserving existing custom mappings. Automatic mappings expose only `.class` files, so tools such as MyBatis do not discover both packaged and workspace copies of mapper XML. Resource hot reload, custom Maven output directories, Gradle and prebuilt JARs need their own mappings. Use `sjr inspect --format json` or MCP `sjr_discover` to see the effective watcher paths and mapping mode. The generated files contain local paths: use a separate clean build without JRebel for distribution.
+
 ## Watch Auto Compile
 
 When JRebel is enabled with `--jrebel` or `[jrebel].enabled = true`, `sjr start` and `sjr restart` automatically start the watcher. `--watch` or `[watch].enabled = true` also enables watching without JRebel. There is currently no `--no-watch` option. JRebel reloads compiled classes; `sjr` does not reload `.java` files directly.
@@ -180,7 +182,7 @@ When `[watch].command` is empty, `sjr` infers a compile command:
 
 Watcher output goes to `.sjr/watch.log` in daemon mode. Stop the watcher with `sjr stop`. `backend = "sjr_polling"` uses the SJR watcher and debounce settings; `backend = "gradle_continuous"` is available for Gradle projects and runs Gradle's continuous build mode instead.
 
-When watch is enabled but `watch.paths` is not explicitly configured, sjr infers source directories automatically from `**/src/main/java` and `**/src/main/resources` while excluding `target`, `build`, and `.sjr`. When `watch.command` is omitted, it infers the Maven or Gradle compile command.
+Omit `watch.paths` for automatic discovery. For Maven, SJR follows the root POM and its nested, statically declared reactor modules, looking for `src/main/java` and `src/main/resources`. Modules activated only by Maven profiles and custom source directories can still be specified explicitly. Other project types use directory discovery. An explicit `watch.paths` remains an override, not an addition. Omit `watch.command` to use the inferred build-tool compile command. After changing the watcher configuration or adding JRebel mappings to a previously built JAR, restart once so the new configuration is loaded.
 
 `sjr start --daemon` refuses to start a duplicate managed app or watcher when one is already running. Remove dangerous watch paths such as `target`, `target/classes`, `build`, or `build/classes`; those output directories can trigger compile loops and are rejected.
 

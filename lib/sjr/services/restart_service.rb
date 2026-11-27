@@ -44,7 +44,7 @@ module SJR
         return watch_plan if watch_plan.is_a?(Hash) && watch_plan[:ok] == false
 
         env = environment_for(project, config)
-        build(project, config, env:, module_selector:)
+        build(project, config, env:, module_selector:, jrebel: @jrebel)
         app_manager = prepare_manager_for(project, config, @jar, module_selector:)
         watch_manager = prepare_watch_manager(project, config)
         java_command = prepare_java_command(project, config, env:, jar: @jar, profile: @profile, jrebel: @jrebel,

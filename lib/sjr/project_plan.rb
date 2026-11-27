@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'shellwords'
+
 module SJR
   class ProjectPlan
     def initialize(project_root:, module_selector: nil, explicit_jar: nil, watch_backend: nil,
@@ -35,6 +37,8 @@ module SJR
       selected_jar = selected_jar(candidates, project, config, selector)
       build_command = @dependencies.build_command(root: project.root, skip_tests: config.skip_tests)
       watch_command = @dependencies.watch_command(root: project.root, skip_tests: config.skip_tests)
+      jrebel = jrebel_plan(config, build_type, build_command)
+      warnings = jrebel[:mapping] == 'external' ? ['JRebel enabled: packaged JARs need existing rebel.xml mappings'] : []
 
       SJR::ServiceResponse.ok(
         action: 'inspect',
@@ -53,8 +57,10 @@ module SJR
             command: apply_module(build_command, build_type, selected_module),
             module_selector: selected_module && selected_module[:selector]
           },
-          watch: watch_plan(config, build_type, selected_module, watch_command)
-        }
+          watch: watch_plan(project, config, build_type, selected_module, watch_command),
+          jrebel:
+        },
+        warnings:
       )
     rescue StandardError => e
       SJR::ServiceResponse.error(action: 'inspect', project_root: @project_root,
@@ -123,16 +129,39 @@ module SJR
       end
     end
 
-    def watch_plan(config, build_type, selected_module, watch_command)
+    def jrebel_plan(config, build_type, build_command)
+      mapping = if !config.jrebel_enabled
+                  'disabled'
+                elsif SJR::MavenJRebel.automatic?(build_command, project_type: build_type, enabled: config.build == 'auto')
+                  'maven_classes'
+                else
+                  'external'
+                end
+      { enabled: config.jrebel_enabled, mapping: }
+    end
+
+    def watch_plan(project, config, build_type, selected_module, watch_command)
       backend = @watch_backend || config.watch_backend
       backend = 'sjr_polling' if backend == 'auto'
       unless backend == 'sjr_polling' || (backend == 'gradle_continuous' && build_type.to_sym == :gradle)
         raise "Watch backend '#{backend}' is not available for #{build_type} projects"
       end
 
-      command = apply_module(watch_command, build_type, selected_module)
+      custom_command = config.watch_command && Shellwords.split(config.watch_command)
+      command = custom_command || apply_module(watch_command, build_type, selected_module)
       command = [*command, '--continuous'] if backend == 'gradle_continuous' && build_type.to_sym == :gradle
+      inferred = !config.watch_paths_configured?
+      paths = if inferred
+                Services::WatchInferenceService.new(project_root: project.root).call.dig(:data, :paths) || []
+              else
+                config.watch_paths
+              end
       {
+        enabled: config.watch_enabled || config.jrebel_enabled,
+        inferred:,
+        paths:,
+        interval: config.watch_interval,
+        debounce: config.watch_debounce,
         backend: backend,
         compile_mode: backend == 'gradle_continuous' ? 'gradle_continuous' : 'sjr_polling',
         restart_mode: config.watch_restart_mode,

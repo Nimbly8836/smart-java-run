@@ -78,7 +78,7 @@ module SJR
           tool('sjr_restart', 'Restart the managed app and watcher', restart_schema),
           tool('sjr_status', 'Inspect managed app and watcher status', status_schema),
           tool('sjr_logs', 'Read recent app or watcher logs', logs_schema),
-          tool('sjr_discover', 'Inspect project, modules, JARs, build, and watch plan', discover_schema)
+          tool('sjr_discover', 'Inspect project, JARs, build, inferred watch paths, and JRebel mapping plan', discover_schema)
         ]
       end
 
@@ -281,7 +281,7 @@ module SJR
             explicit_jar: args.delete(:jar),
             watch_backend: args.delete(:watch_backend),
             **args
-          ).call
+          )
         end
       end
     end
