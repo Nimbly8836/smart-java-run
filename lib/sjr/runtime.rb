@@ -12,6 +12,18 @@ module SJR
       SJR::Project.find_all(start_dir)
     end
 
+    def global_processes
+      SJR::GlobalProcessScanner.new.call
+    end
+
+    def project_registry
+      @project_registry ||= SJR::ProjectRegistry.new
+    end
+
+    def register_project(root, name: nil)
+      project_registry.register(root, name:)
+    end
+
     def load_config(path)
       SJR::Config.load(path)
     end

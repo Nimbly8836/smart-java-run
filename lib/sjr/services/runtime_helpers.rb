@@ -11,7 +11,9 @@ module SJR
         project = @dependencies.find_project(project_root)
         return [nil, nil] unless project
 
-        [project, @dependencies.load_config(project.config_path)]
+        config = @dependencies.load_config(project.config_path)
+        @dependencies.register_project(project.root, name: config.app_name) if @dependencies.respond_to?(:register_project)
+        [project, config]
       end
 
       def prepare_manager_for(project, config, explicit_jar = nil, allow_missing_jar: false, module_selector: nil)

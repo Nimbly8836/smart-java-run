@@ -27,16 +27,12 @@ module SJR
     end
 
     def status
-      return :stopped unless File.exist?(@pid_file)
+      managed_status.first
+    end
 
-      pid = read_pid
-      return :stale unless pid
-      return :stale unless @process_helper.alive?(pid)
-      return :unknown if metadata_file_present? && !identity_matches?(pid)
-
-      process_matches?(pid) ? :running : :stale
-    rescue StandardError
-      :unknown
+    def status_details
+      state, pid = managed_status
+      { status: state, pid: }
     end
 
     def start_daemon(command, paths:, interval:, debounce:, env: {}, backend: 'sjr_polling')
@@ -86,6 +82,19 @@ module SJR
     end
 
     private
+
+    def managed_status
+      return [:stopped, nil] unless File.exist?(@pid_file)
+
+      pid = read_pid
+      return [:stale, nil] unless pid
+      return [:stale, nil] unless @process_helper.alive?(pid)
+      return [:unknown, nil] if metadata_file_present? && !identity_matches?(pid)
+
+      process_matches?(pid) ? [:running, pid] : [:stale, nil]
+    rescue StandardError
+      [:unknown, nil]
+    end
 
     def verify_for_stop(pid)
       return false unless @process_helper.alive?(pid)

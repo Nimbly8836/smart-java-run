@@ -65,6 +65,7 @@ module SJR
         when 'sjr_status' then @service_factory.status(**arguments)
         when 'sjr_logs' then @service_factory.logs(**arguments)
         when 'sjr_discover' then @service_factory.discover(**arguments)
+        when 'sjr_list' then @service_factory.list(**arguments)
         else
           raise "Unknown tool: #{name}"
         end
@@ -78,7 +79,8 @@ module SJR
           tool('sjr_restart', 'Restart the managed app and watcher', restart_schema),
           tool('sjr_status', 'Inspect managed app and watcher status', status_schema),
           tool('sjr_logs', 'Read recent app or watcher logs', logs_schema),
-          tool('sjr_discover', 'Inspect project, JARs, build, inferred watch paths, and JRebel mapping plan', discover_schema)
+          tool('sjr_discover', 'Inspect project, JARs, build, inferred watch paths, and JRebel mapping plan', discover_schema),
+          tool('sjr_list', 'List SJR projects with status, watcher state, PIDs, and listening/configured ports', list_schema)
         ]
       end
 
@@ -171,6 +173,18 @@ module SJR
             'target' => { 'type' => 'string', 'enum' => %w[app watch] },
             'tail' => { 'type' => 'integer' },
             'level' => { 'type' => 'string' }
+          }
+        }
+      end
+
+      def list_schema
+        {
+          'type' => 'object',
+          'properties' => {
+            'projectRoot' => { 'type' => %w[string null] },
+            'global' => { 'type' => 'boolean' },
+            'runningOnly' => { 'type' => 'boolean' },
+            'prune' => { 'type' => 'boolean' }
           }
         }
       end
@@ -280,6 +294,18 @@ module SJR
             module_selector: args.delete(:module),
             explicit_jar: args.delete(:jar),
             watch_backend: args.delete(:watch_backend),
+            **args
+          )
+        end
+
+        def list(**args)
+          project_root = args.delete(:project_root)
+          global = args.key?(:global) ? args.delete(:global) : project_root.nil?
+          SJR::Services::ListService.new(
+            project_root: project_root || Dir.pwd,
+            global:,
+            running_only: args.delete(:running_only) == true,
+            prune: args.delete(:prune) == true,
             **args
           )
         end

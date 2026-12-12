@@ -21,7 +21,10 @@ module SJR
         return confirm_required if File.exist?(config_path) && @overwrite && !@confirm && !@dry_run
 
         data = build_data(config_path)
-        write_config(config_path, data[:generated_config]) unless @dry_run
+        unless @dry_run
+          write_config(config_path, data[:generated_config])
+          SJR::ProjectRegistry.new.register(@project_root, name: File.basename(@project_root))
+        end
         SJR::ServiceResponse.ok(action: 'init', project_root: @project_root, data:)
       end
 

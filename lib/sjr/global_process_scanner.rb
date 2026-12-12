@@ -76,27 +76,47 @@ module SJR
         log_file: config.log_file,
         jar: @jar_finder.call(root: project.root, explicit_jar: nil, config_jar: config.jar)
       )
-      entries << entry(project, config.app_name, 'app', app_manager) if app_manager.status == :running
+      app_details = status_details_for(app_manager, include_ports: true)
+      entries << entry(project, config.app_name, 'app', app_manager, details: app_details) if app_details[:status] == :running
 
       watch_manager = @watch_manager_factory.call(
         root: project.root,
         pid_file: config.watch_pid_file,
         log_file: config.watch_log_file
       )
-      entries << entry(project, config.app_name, 'watch', watch_manager) if watch_manager.status == :running
+      watch_details = status_details_for(watch_manager, include_ports: false)
+      entries << entry(project, config.app_name, 'watch', watch_manager, details: watch_details) if watch_details[:status] == :running
       entries
     rescue StandardError
       []
     end
 
-    def entry(project, name, type, manager)
+    def status_details_for(manager, include_ports:)
+      if manager.respond_to?(:status_details)
+        details = manager.status_details
+        {
+          status: details[:status],
+          pid: details[:pid] || read_pid(manager),
+          listening_ports: include_ports ? details[:listening_ports] : []
+        }
+      else
+        {
+          status: manager.status,
+          pid: read_pid(manager),
+          listening_ports: []
+        }
+      end
+    end
+
+    def entry(project, name, type, manager, details:)
       {
-        pid: read_pid(manager),
+        pid: details[:pid],
         type:,
         name:,
-        status: manager.status,
+        status: details[:status],
         root: project.root,
-        jar: type == 'app' ? read_jar(manager) : nil
+        jar: type == 'app' ? read_jar(manager) : nil,
+        listening_ports: type == 'app' ? details[:listening_ports] : []
       }
     end
 

@@ -103,7 +103,7 @@ module SJR
           start     Start the Spring Boot jar
           stop      Stop the daemon process
           restart   Stop then start the app
-          list      List SJR projects/statuses (--global for running processes)
+          list      List SJR projects, status, and ports (--global for all projects)
           inspect   Show project, JAR, build, and watch plan
           status    Show daemon status and listening TCP ports
           logs      Show daemon logs
@@ -125,66 +125,89 @@ module SJR
     end
 
     def list(argv)
-      options = { global: false }
+      options = { global: false, running_only: false, prune: false, format: 'text' }
       OptionParser.new do |parser|
-        parser.on('--global') { options[:global] = true }
+        parser.on('-g', '--global') { options[:global] = true }
+        parser.on('-a', '--all') { options[:global] = true }
+        parser.on('--running') { options[:running_only] = true }
+        parser.on('--prune') { options[:prune] = true }
+        parser.on('--format FORMAT', %w[text json]) { |value| options[:format] = value }
       end.parse!(argv)
-      return list_global if options[:global]
 
-      raise 'list accepts at most one directory argument' if argv.length > 1
+      raise 'list --global does not accept a directory argument' if options[:global] && !argv.empty?
+      raise 'list accepts at most one directory argument' if !options[:global] && argv.length > 1
 
       root = File.expand_path(argv.first || @start_dir)
-      projects = @dependencies.find_projects(root)
-      if projects.empty?
-        @stdout.puts "No SJR projects found under #{root}"
-        return 0
+      result = SJR::Services::ListService.new(
+        project_root: root,
+        global: options[:global],
+        running_only: options[:running_only],
+        prune: options[:prune],
+        dependencies: @dependencies
+      ).call
+
+      if options[:format] == 'json'
+        @stdout.puts JSON.pretty_generate(stringify_keys(result))
+        return result[:ok] == true ? 0 : 1
       end
 
-      @stdout.puts "NAME\tSTATUS\tWATCH\tPORT\tJAR\tROOT"
-      failures = 0
-      projects.each do |project|
-        config = @dependencies.load_config(project.config_path)
-        jar_root = module_root(project, config.module_selector)
-        jar = @dependencies.find_jar(root: jar_root, explicit_jar: nil, config_jar: config.jar)
-        manager = @dependencies.process_manager(
-          root: project.root,
-          pid_file: config.pid_file,
-          log_file: config.log_file,
-          jar:
-        )
-        watcher = @dependencies.watch_manager(
-          root: project.root,
-          pid_file: config.watch_pid_file,
-          log_file: config.watch_log_file
-        )
-        @stdout.puts [
-          config.app_name,
-          manager.status,
-          watcher.status,
-          configured_port(config),
-          jar ? relative_path(jar, project.root) : '-',
-          relative_path(project.root, root)
-        ].join("\t")
-      rescue StandardError => e
-        failures += 1
-        @stderr.puts "Unable to list #{project.root}: #{e.message}"
+      unless result[:ok]
+        @stderr.puts result.dig(:error, :message) || 'Unable to list projects'
+        return 1
       end
-      failures.zero? ? 0 : 1
+
+      warnings = Array(result[:warnings])
+      warnings.each { |warning| @stderr.puts warning }
+
+      pruned = Array(result.dig(:data, :pruned))
+      progress("Pruned #{pruned.length} missing project(s)") if options[:prune] && !pruned.empty?
+
+      projects = Array(result.dig(:data, :projects))
+      if projects.empty?
+        @stdout.puts empty_list_message(options, root)
+        return warnings.empty? ? 0 : 1
+      end
+
+      @stdout.puts "NAME\tSTATUS\tWATCH\tPORT\tPID\tJAR\tROOT"
+      projects.each do |item|
+        jar_display = item[:jar] ? relative_path(item[:jar], item[:root]) : '-'
+        root_display = options[:global] ? item[:root] : relative_path(item[:root], root)
+        @stdout.puts [
+          item[:name],
+          item[:status],
+          item[:watch_status],
+          format_list_ports(item),
+          item[:pid] || '-',
+          jar_display,
+          root_display
+        ].join("\t")
+      end
+      warnings.empty? ? 0 : 1
     end
 
-    def list_global
-      entries = @dependencies.global_processes
-      if entries.empty?
-        @stdout.puts 'No running SJR processes found'
-        return 0
+    def format_list_ports(item)
+      ports = Array(item[:ports])
+      case item[:port_source]
+      when 'listening'
+        ports.join(',')
+      when 'configured'
+        text = ports.join(',')
+        item[:status] == 'running' ? "#{text} (cfg)" : text
+      when 'unavailable'
+        'unavailable'
+      else
+        '-'
       end
+    end
 
-      @stdout.puts "PID\tTYPE\tNAME\tSTATUS\tROOT\tJAR"
-      entries.each do |entry|
-        jar = entry[:jar] ? relative_path(entry[:jar], entry[:root]) : '-'
-        @stdout.puts [entry[:pid], entry[:type], entry[:name], entry[:status], entry[:root], jar].join("\t")
+    def empty_list_message(options, root)
+      if options[:global]
+        options[:running_only] ? 'No running SJR projects found' : 'No SJR projects found'
+      elsif options[:running_only]
+        "No running SJR projects found under #{root}"
+      else
+        "No SJR projects found under #{root}"
       end
-      0
     end
 
     def inspect(argv)
@@ -239,6 +262,7 @@ module SJR
       return @stderr.puts('sjr.toml already exists') || 1 if File.exist?(path)
 
       File.write(path, DEFAULT_CONFIG)
+      register_project(@start_dir, name: 'app')
       @stdout.puts 'Created sjr.toml'
       print_mise_snippet if File.exist?(File.join(@start_dir,
                                                   'mise.toml')) || File.exist?(File.join(@start_dir, '.mise.toml'))
@@ -277,6 +301,8 @@ module SJR
         File.write(path, content)
         additions.each { |key| @stdout.puts "Added #{key}" }
       end
+      app_name = data['app'].is_a?(Hash) ? data['app']['name'] : nil
+      register_project(@start_dir, name: app_name)
       0
     end
 
@@ -506,7 +532,12 @@ module SJR
       raise 'No Spring Boot project found' unless project
 
       config = @dependencies.load_config(project.config_path)
+      register_project(project.root, name: config.app_name)
       [project, config]
+    end
+
+    def register_project(root, name: nil)
+      @dependencies.register_project(root, name:) if @dependencies.respond_to?(:register_project)
     end
 
     def prepare_command(project, config, options, env:, module_selector: nil)
@@ -613,16 +644,6 @@ module SJR
     def find_jar_for_module(root, explicit_jar, config_jar, module_selector: nil, project_type: :configured)
       search_root = module_root(SJR::Project.new(root:, type: project_type), module_selector)
       @dependencies.find_jar(root: search_root, explicit_jar:, config_jar:)
-    end
-
-    def configured_port(config)
-      inline = config.app_args.find { |arg| arg.start_with?('--server.port=') }
-      return inline.split('=', 2).last if inline
-
-      index = config.app_args.index('--server.port')
-      return config.app_args[index + 1] if index && config.app_args[index + 1]
-
-      config.env.fetch('SERVER_PORT', '-')
     end
 
     def relative_path(path, base)
@@ -739,6 +760,14 @@ module SJR
 
       def global_processes
         SJR::GlobalProcessScanner.new.call
+      end
+
+      def project_registry
+        @project_registry ||= SJR::ProjectRegistry.new
+      end
+
+      def register_project(root, name: nil)
+        project_registry.register(root, name:)
       end
 
       def load_config(path)

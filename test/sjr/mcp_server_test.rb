@@ -26,6 +26,7 @@ class SJRMCPServerTest < Minitest::Test
     assert_includes names, "sjr_start"
     assert_includes names, "sjr_status"
     assert_includes names, "sjr_logs"
+    assert_includes names, "sjr_list"
   end
 
   def test_tools_call_dispatches_to_service_and_returns_structured_content
@@ -70,6 +71,42 @@ class SJRMCPServerTest < Minitest::Test
     end
   end
 
+  def test_list_tool_returns_projects_and_ports_for_directory_and_global_default
+    Dir.mktmpdir do |root|
+      orders_dir = File.join(root, 'orders')
+      FileUtils.mkdir_p(orders_dir)
+      File.write(File.join(orders_dir, 'sjr.toml'), <<~TOML)
+        [app]
+        name = "orders"
+        [run]
+        app_args = "--server.port=8085"
+      TOML
+
+      server = SJR::MCP::Server.new
+      dir_response = server.handle_request(
+        'id' => 5, 'method' => 'tools/call',
+        'params' => { 'name' => 'sjr_list', 'arguments' => { 'projectRoot' => root } }
+      )
+      dir_data = dir_response.dig('result', 'structuredContent', 'data')
+
+      assert_equal true, dir_response.dig('result', 'structuredContent', 'ok')
+      assert_equal 'directory', dir_data['scope']
+      assert_equal 1, dir_data.dig('summary', 'total')
+      assert_equal 'orders', dir_data.dig('projects', 0, 'name')
+      assert_equal [8085], dir_data.dig('projects', 0, 'ports')
+      assert_equal 'configured', dir_data.dig('projects', 0, 'port_source')
+
+      global_response = server.handle_request(
+        'id' => 6, 'method' => 'tools/call',
+        'params' => { 'name' => 'sjr_list', 'arguments' => {} }
+      )
+      global_data = global_response.dig('result', 'structuredContent', 'data')
+      assert_equal true, global_response.dig('result', 'structuredContent', 'ok')
+      assert_equal 'global', global_data['scope']
+      assert_includes global_data['projects'].map { |p| p['name'] }, 'orders'
+    end
+  end
+
   class FakeServiceFactory
     def init(**args)
       -> { { ok: true, action: "init", project_root: "/tmp/demo", data: args, warnings: [], error: nil } }
@@ -93,6 +130,10 @@ class SJRMCPServerTest < Minitest::Test
 
     def logs(**args)
       -> { { ok: true, action: "logs", project_root: "/tmp/demo", data: args, warnings: [], error: nil } }
+    end
+
+    def list(**args)
+      -> { { ok: true, action: "list", project_root: "/tmp/demo", data: args, warnings: [], error: nil } }
     end
   end
 end

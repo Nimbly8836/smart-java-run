@@ -354,29 +354,105 @@ class SJRCLITest < Minitest::Test
 
       assert_equal 0, result.exit_code
       assert_empty result.stderr.string
-      assert_includes result.stdout.string, "NAME\tSTATUS\tWATCH\tPORT\tJAR\tROOT"
-      assert_includes result.stdout.string, "orders\trunning\trunning\t8081"
-      assert_includes result.stdout.string, "billing\trunning\trunning"
+      assert_includes result.stdout.string, "NAME\tSTATUS\tWATCH\tPORT\tPID\tJAR\tROOT"
+      assert_includes result.stdout.string, "orders\trunning\trunning\t8081,9000\t123"
+      assert_includes result.stdout.string, "billing\trunning\trunning\t8081,9000\t123"
       assert_nil deps.ran_command
     end
   end
 
-  def test_global_list_reports_running_sjr_processes
+  def test_global_list_reports_all_projects_with_ports_and_pids
     deps = FakeDependencies.new(root: Dir.pwd)
     deps.global_entries = [
       { pid: 123, type: 'app', name: 'orders', status: :running, root: '/workspace/orders',
-        jar: '/workspace/orders/target/orders.jar' },
+        jar: '/workspace/orders/target/orders.jar', listening_ports: [8080, 9000] },
       { pid: 124, type: 'watch', name: 'orders', status: :running, root: '/workspace/orders', jar: nil }
     ]
 
     result = run_cli(['list', '--global'], deps:)
 
     assert_equal 0, result.exit_code
-    assert_includes result.stdout.string, "PID\tTYPE\tNAME\tSTATUS\tROOT\tJAR"
-    assert_includes result.stdout.string, '123'
-    assert_includes result.stdout.string, 'target/orders.jar'
-    assert_includes result.stdout.string, '124'
-    assert_includes result.stdout.string, 'watch'
+    assert_includes result.stdout.string, "NAME\tSTATUS\tWATCH\tPORT\tPID\tJAR\tROOT"
+    assert_includes result.stdout.string, "orders\trunning\trunning\t8080,9000\t123\ttarget/orders.jar\t/workspace/orders"
+  end
+
+  def test_global_list_shows_registered_stopped_projects_and_supports_json_and_prune
+    Dir.mktmpdir do |dir|
+      stopped_dir = File.join(dir, 'billing')
+      deleted_dir = File.join(dir, 'removed')
+      FileUtils.mkdir_p([stopped_dir, deleted_dir])
+      write_project(stopped_dir)
+      write_config(stopped_dir, <<~TOML)
+        [app]
+        name = "billing"
+
+        [env]
+        SERVER_PORT = "8082"
+      TOML
+
+      registry = SJR::ProjectRegistry.new(path: File.join(dir, 'projects.json'))
+      registry.register(stopped_dir, name: 'billing')
+      registry.register(deleted_dir, name: 'removed')
+      FileUtils.rm_rf(deleted_dir)
+
+      deps = FakeDependencies.new(root: dir, project_registry: registry)
+      deps.manager.status = :stopped
+
+      text_result = run_cli(['list', '-g', '--prune'], start_dir: dir, deps:)
+      assert_equal 0, text_result.exit_code
+      assert_includes text_result.stdout.string, "billing\tstopped\tstopped\t8082\t-\t"
+      assert_includes text_result.stderr.string, 'Pruned 1 missing project(s)'
+
+      json_result = run_cli(['list', '--all', '--format', 'json'], start_dir: dir, deps:)
+      assert_equal 0, json_result.exit_code
+      parsed = JSON.parse(json_result.stdout.string)
+      assert_equal true, parsed['ok']
+      assert_equal 'global', parsed.dig('data', 'scope')
+      assert_equal 1, parsed.dig('data', 'summary', 'total')
+      assert_equal [8082], parsed.dig('data', 'projects', 0, 'ports')
+      assert_equal 'configured', parsed.dig('data', 'projects', 0, 'port_source')
+
+      running_only = run_cli(['list', '--global', '--running'], start_dir: dir, deps:)
+      assert_equal 0, running_only.exit_code
+      assert_includes running_only.stdout.string, 'No running SJR projects found'
+    end
+  end
+
+  def test_list_formats_configured_port_fallback_while_running
+    Dir.mktmpdir do |dir|
+      write_project(dir)
+      write_config(dir, <<~TOML)
+        [app]
+        name = "orders"
+
+        [run]
+        app_args = "--server.port=8081"
+      TOML
+      deps = FakeDependencies.new(root: dir)
+      deps.manager.status = :running
+      deps.manager.listening_ports = []
+
+      result = run_cli(['list'], start_dir: dir, deps:)
+
+      assert_equal 0, result.exit_code
+      assert_includes result.stdout.string, "orders\trunning\tstopped\t8081 (cfg)\t123"
+    end
+  end
+
+  def test_init_and_status_register_project_in_registry
+    Dir.mktmpdir do |dir|
+      registry = SJR::ProjectRegistry.new(path: File.join(dir, 'projects.json'))
+      project_dir = File.join(dir, 'orders')
+      FileUtils.mkdir_p(project_dir)
+      deps = FakeDependencies.new(root: project_dir, project_registry: registry)
+
+      assert_equal 0, run_cli(['init'], start_dir: project_dir, deps:).exit_code
+      assert_equal [File.realpath(project_dir)], registry.roots
+
+      write_config(project_dir, "[app]\nname = \"orders\"\n")
+      assert_equal 0, run_cli(['status'], start_dir: project_dir, deps:).exit_code
+      assert_equal 'orders', registry.entries.first[:name]
+    end
   end
 
   def test_list_accepts_a_directory_argument_and_reports_when_empty
@@ -612,15 +688,20 @@ class SJRCLITest < Minitest::Test
                 :started_foreground_watch_command, :started_foreground_watch_debounce,
                 :started_foreground_watch_env,
                 :ran_attached, :manager_jar, :mcp_server_started
-    attr_accessor :global_entries, :build_result
+    attr_accessor :global_entries, :build_result, :project_registry
 
-    def initialize(root:, jar_available: true)
+    def initialize(root:, jar_available: true, project_registry: nil)
       @root = root
       @jar_path = File.join(root, 'app.jar')
       @jar_available = jar_available
       @build_result = true
+      @project_registry = project_registry
       @manager = FakeManager.new(root)
       @watch_manager = FakeWatchManager.new
+    end
+
+    def register_project(root, name: nil)
+      @project_registry&.register(root, name:)
     end
 
     def find_project(start_dir)

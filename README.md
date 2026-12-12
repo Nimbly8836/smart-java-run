@@ -22,7 +22,7 @@ sjr init
 sjr start [--daemon|--foreground] [--jar PATH] [--module MODULE] [--profile NAME] [--jrebel] [--watch] [--watch-backend BACKEND]
 sjr stop [--force]
 sjr restart [--jar PATH] [--module MODULE] [--profile NAME] [--jrebel] [--watch] [--watch-backend BACKEND]
-sjr list [PATH] [--global]
+sjr list [PATH] [--global|-g|--all|-a] [--running] [--prune] [--format text|json]
 sjr inspect [--format text|json] [--module MODULE] [--jar PATH] [--watch-backend BACKEND]
 sjr status
 sjr logs [--tail LINES] [--level LEVEL] [--follow]
@@ -31,7 +31,9 @@ sjr version
 sjr mcp
 ```
 
-`sjr list [PATH]` recursively lists configured SJR projects below `PATH` (the current directory by default). It reports each app name, application status, watcher status, configured server port, runnable JAR, and project root. The port is read from `--server.port` in `app_args` or `[env].SERVER_PORT`; otherwise it is shown as `-`. Listing never builds or starts an application; only directories containing `sjr.toml` are included. Use `sjr list --global` to list currently running SJR-managed app and watcher processes across the machine; this mode inspects process working directories and managed PID identity without building or starting projects.
+`sjr list [PATH]` recursively lists configured SJR projects below `PATH` (the current directory by default). It reports each app name, application status, watcher status, port, PID, runnable JAR, and project root. For running applications, SJR queries actual listening TCP ports via `lsof` first; when stopped or when no listener is detected, it falls back to `--server.port` in `app_args`, `[env].SERVER_PORT`, or project `.env` `SERVER_PORT` (marked `(cfg)` while running), otherwise `-` (or `unavailable` if `lsof` fails). Listing never builds or starts an application.
+
+Use `sjr list --global` (aliases `-g`, `--all`, `-a`) to view **all** known SJR projects across the machine—both running and stopped. SJR automatically records projects into `~/.sjr/projects.json` (override with `SJR_REGISTRY_PATH`) whenever you run `init`, `update`, `start`, `stop`, `restart`, `status`, `logs`, `inspect`, or `list`, and merges that registry with currently running SJR-managed processes discovered globally. Combine with `--running` to show only active projects, `--prune` to remove deleted directories from the registry, or `--format json` for machine-readable output.
 
 `sjr inspect` is a read-only plan for the current project. It reports detected modules, JAR candidates and selection reasons, the build command, and the effective watch backend. Use `--format json` for automation. Select a Maven/Gradle module with `--module`; `--watch-backend sjr_polling` uses SJR's debounced watcher, while `gradle_continuous` delegates continuous compilation to Gradle.
 
@@ -108,6 +110,7 @@ Phase 1 MCP tools:
 - `sjr_status`
 - `sjr_logs`
 - `sjr_discover`
+- `sjr_list`
 
 `sjr_init` supports `mode: "basic" | "smart"`, `dryRun`, `confirm`, and `overwrite`. Smart mode detects Maven/Gradle projects and infers safe watch paths automatically.
 

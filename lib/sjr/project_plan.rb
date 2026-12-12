@@ -21,6 +21,7 @@ module SJR
       end
 
       config = @dependencies.load_config(project.config_path)
+      @dependencies.register_project(project.root, name: config.app_name) if @dependencies.respond_to?(:register_project)
       build_type = project.build_type
       modules = SJR::ModuleDiscovery.new(root: project.root, type: build_type).call
       selector = @module_selector || config.module_selector
