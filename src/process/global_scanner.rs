@@ -140,8 +140,8 @@ fn process_cwd(pid: u32) -> Option<PathBuf> {
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let raw_path = stdout
-        .lines()
-        .find_map(|line| line.strip_prefix('n'))?;
-    fs::canonicalize(raw_path).ok().or_else(|| Some(PathBuf::from(raw_path)))
+    let raw_path = stdout.lines().find_map(|line| line.strip_prefix('n'))?;
+    fs::canonicalize(raw_path)
+        .ok()
+        .or_else(|| Some(PathBuf::from(raw_path)))
 }

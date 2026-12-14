@@ -29,7 +29,11 @@ impl Default for InitOptions {
     }
 }
 
-pub fn run(project_root: &Path, options: &InitOptions, registry: &ProjectRegistry) -> ServiceResponse {
+pub fn run(
+    project_root: &Path,
+    options: &InitOptions,
+    registry: &ProjectRegistry,
+) -> ServiceResponse {
     let root = expand_path(project_root);
     match run_inner(&root, options, registry) {
         Ok(data) => ServiceResponse::ok("init", &root, data, Vec::new()),

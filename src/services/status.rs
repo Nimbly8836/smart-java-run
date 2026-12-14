@@ -12,7 +12,9 @@ use crate::services::{
 pub fn run(project_root: &Path, registry: &ProjectRegistry) -> ServiceResponse {
     let root = expand_path(project_root);
     match run_inner(&root, registry) {
-        Ok((resolved_root, data)) => ServiceResponse::ok("status", &resolved_root, data, Vec::new()),
+        Ok((resolved_root, data)) => {
+            ServiceResponse::ok("status", &resolved_root, data, Vec::new())
+        }
         Err(err) => ServiceResponse::from_err("status", &root, &err),
     }
 }

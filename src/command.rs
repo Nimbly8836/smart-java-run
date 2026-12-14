@@ -31,9 +31,9 @@ pub fn build_java_command(
 }
 
 fn spring_profile_set(app_args: &[String]) -> bool {
-    app_args
-        .iter()
-        .any(|arg| arg == "--spring.profiles.active" || arg.starts_with("--spring.profiles.active="))
+    app_args.iter().any(|arg| {
+        arg == "--spring.profiles.active" || arg.starts_with("--spring.profiles.active=")
+    })
 }
 
 pub fn resolve_java(env: &BTreeMap<String, String>) -> String {

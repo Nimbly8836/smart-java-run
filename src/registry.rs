@@ -139,10 +139,8 @@ impl ProjectRegistry {
                     return false;
                 }
                 let matches_name = entry.name.as_deref() == Some(name);
-                let matches_dir = Path::new(&entry.root)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    == Some(name);
+                let matches_dir =
+                    Path::new(&entry.root).file_name().and_then(|n| n.to_str()) == Some(name);
                 matches_name || matches_dir
             })
             .collect()
@@ -189,8 +187,7 @@ impl ProjectRegistry {
             version: REGISTRY_VERSION,
             projects: sorted,
         };
-        let mut content = serde_json::to_string_pretty(&payload)
-            .map_err(std::io::Error::other)?;
+        let mut content = serde_json::to_string_pretty(&payload).map_err(std::io::Error::other)?;
         content.push('\n');
 
         let tmp_name = format!(

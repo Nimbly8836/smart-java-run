@@ -73,7 +73,13 @@ fn run_inner(
     )?;
 
     if daemon {
-        let (pre_mgr, _) = prepare_app_manager(&project, &config, options.jar.as_deref(), module_selector, true)?;
+        let (pre_mgr, _) = prepare_app_manager(
+            &project,
+            &config,
+            options.jar.as_deref(),
+            module_selector,
+            true,
+        )?;
         if pre_mgr.running() {
             return Err(SjrError::AlreadyRunning(format!(
                 "{} is already running",
@@ -109,7 +115,8 @@ fn run_inner(
         module_selector,
         false,
     )?;
-    let jar = jar_opt.ok_or_else(|| SjrError::NoRunnableJar("No runnable jar found".to_string()))?;
+    let jar =
+        jar_opt.ok_or_else(|| SjrError::NoRunnableJar("No runnable jar found".to_string()))?;
 
     let jrebel_agent = resolve_agent(
         jrebel_enabled,

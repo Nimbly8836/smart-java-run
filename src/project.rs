@@ -90,11 +90,15 @@ impl Project {
                     return true;
                 }
                 let name = e.file_name().to_string_lossy();
-                !matches!(name.as_ref(), ".git" | "target" | "build" | "node_modules" | ".sjr")
+                !matches!(
+                    name.as_ref(),
+                    ".git" | "target" | "build" | "node_modules" | ".sjr"
+                )
             })
             .flatten()
         {
-            if entry.file_type().is_file() && entry.file_name() == "sjr.toml"
+            if entry.file_type().is_file()
+                && entry.file_name() == "sjr.toml"
                 && let Some(parent) = entry.path().parent()
             {
                 projects.push(Self {

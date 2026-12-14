@@ -109,11 +109,7 @@ impl<'a> AppManager<'a> {
         }
     }
 
-    pub fn start_daemon(
-        &self,
-        command: &[String],
-        env: &BTreeMap<String, String>,
-    ) -> Result<u32> {
+    pub fn start_daemon(&self, command: &[String], env: &BTreeMap<String, String>) -> Result<u32> {
         match self.status() {
             ManagedStatus::Running => {
                 return Err(SjrError::AlreadyRunning(
@@ -369,7 +365,11 @@ mod tests {
         let sjr_dir = dir.path().join(".sjr");
         fs::create_dir_all(&sjr_dir).unwrap();
         fs::write(sjr_dir.join("app.pid"), "4242").unwrap();
-        fs::write(sjr_dir.join("app.pid.jar"), jar.to_string_lossy().as_bytes()).unwrap();
+        fs::write(
+            sjr_dir.join("app.pid.jar"),
+            jar.to_string_lossy().as_bytes(),
+        )
+        .unwrap();
         fs::write(
             sjr_dir.join("app.pid.meta"),
             format!(

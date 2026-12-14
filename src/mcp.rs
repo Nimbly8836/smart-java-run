@@ -95,7 +95,11 @@ fn handle_tool_call(id: Option<Value>, message: &Value, registry: &ProjectRegist
     )
 }
 
-fn dispatch_tool(name: &str, args: &Value, registry: &ProjectRegistry) -> Result<ServiceResponse, String> {
+fn dispatch_tool(
+    name: &str,
+    args: &Value,
+    registry: &ProjectRegistry,
+) -> Result<ServiceResponse, String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
 
     match name {

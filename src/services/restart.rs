@@ -93,7 +93,8 @@ fn run_inner(
         module_selector,
         false,
     )?;
-    let jar = jar_opt.ok_or_else(|| SjrError::NoRunnableJar("No runnable jar found".to_string()))?;
+    let jar =
+        jar_opt.ok_or_else(|| SjrError::NoRunnableJar("No runnable jar found".to_string()))?;
 
     let jrebel_agent = resolve_agent(
         jrebel_enabled,

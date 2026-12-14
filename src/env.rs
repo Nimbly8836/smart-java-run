@@ -81,7 +81,13 @@ mod tests {
         overrides.insert("PRECEDENCE".to_string(), "configured".to_string());
 
         let env = load_project_env(dir.path(), &overrides).expect("load env");
-        assert_eq!(env.get("DOTENV_ONLY").map(String::as_str), Some("from_file"));
-        assert_eq!(env.get("PRECEDENCE").map(String::as_str), Some("configured"));
+        assert_eq!(
+            env.get("DOTENV_ONLY").map(String::as_str),
+            Some("from_file")
+        );
+        assert_eq!(
+            env.get("PRECEDENCE").map(String::as_str),
+            Some("configured")
+        );
     }
 }

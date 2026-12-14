@@ -2,13 +2,15 @@ use std::path::Path;
 
 use serde_json::json;
 
-use crate::discovery::build::{apply_module_command, build_command, resolve_watch_backend, watch_command};
+use crate::discovery::build::{
+    apply_module_command, build_command, resolve_watch_backend, watch_command,
+};
 use crate::discovery::jars::{scan_jar_candidates, select_jar_from_candidates};
 use crate::discovery::modules::{discover_modules, resolve_module};
 use crate::discovery::watch_paths::infer_watch_paths;
+use crate::env::{load_project_env, merged_process_env};
 use crate::error::{Result, SjrError};
 use crate::jrebel::{maven_automatic_mapping, resolve_agent};
-use crate::env::{load_project_env, merged_process_env};
 use crate::project::expand_path;
 use crate::registry::ProjectRegistry;
 use crate::services::{ServiceResponse, prepare_project_and_config};

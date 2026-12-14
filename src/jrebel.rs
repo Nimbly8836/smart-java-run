@@ -122,7 +122,12 @@ fn native_agent_names() -> &'static [&'static str] {
     } else if cfg!(target_os = "linux") {
         &["libjrebel64.so", "libjrebel32.so"]
     } else if cfg!(target_os = "windows") {
-        &["jrebel64.dll", "jrebel32.dll", "libjrebel64.dll", "libjrebel32.dll"]
+        &[
+            "jrebel64.dll",
+            "jrebel32.dll",
+            "libjrebel64.dll",
+            "libjrebel32.dll",
+        ]
     } else {
         &[
             "libjrebel64.dylib",

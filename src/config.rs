@@ -58,8 +58,12 @@ impl Config {
         let run = table.and_then(|t| t.get("run")).and_then(|v| v.as_table());
         let env_table = table.and_then(|t| t.get("env")).and_then(|v| v.as_table());
         let jrebel_val = table.and_then(|t| t.get("jrebel"));
-        let paths = table.and_then(|t| t.get("paths")).and_then(|v| v.as_table());
-        let watch = table.and_then(|t| t.get("watch")).and_then(|v| v.as_table());
+        let paths = table
+            .and_then(|t| t.get("paths"))
+            .and_then(|v| v.as_table());
+        let watch = table
+            .and_then(|t| t.get("watch"))
+            .and_then(|v| v.as_table());
 
         let app_name = optional_non_empty_string(app.and_then(|t| t.get("name")))
             .unwrap_or_else(|| default_name.to_string());

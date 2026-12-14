@@ -134,9 +134,7 @@ fn find_runnable_nested(root: &Path, suffix: &str, prefer_boot: bool) -> Option<
 }
 
 fn pick_jar(jars: &[PathBuf], prefer_boot: bool) -> Option<PathBuf> {
-    if prefer_boot
-        && let Some(boot) = jars.iter().find(|p| is_boot_repackaged(p))
-    {
+    if prefer_boot && let Some(boot) = jars.iter().find(|p| is_boot_repackaged(p)) {
         return Some(boot.clone());
     }
     jars.first().cloned()

@@ -19,7 +19,14 @@ pub fn run_from_spec(spec_path: &Path) -> Result<()> {
         SjrError::Validation(format!("Invalid watcher spec {}: {e}", spec_path.display()))
     })?;
     let env: BTreeMap<String, String> = std::env::vars().collect();
-    run_watcher(&spec.root, &spec.command, &spec.paths, spec.debounce_secs, &env, None)
+    run_watcher(
+        &spec.root,
+        &spec.command,
+        &spec.paths,
+        spec.debounce_secs,
+        &env,
+        None,
+    )
 }
 
 pub fn run_watcher(
@@ -52,14 +59,9 @@ pub fn run_watcher(
             root.join(rel)
         };
         if abs.exists() {
-            watcher
-                .watch(&abs, RecursiveMode::Recursive)
-                .map_err(|e| {
-                    SjrError::Validation(format!(
-                        "Failed to watch path '{}': {e}",
-                        abs.display()
-                    ))
-                })?;
+            watcher.watch(&abs, RecursiveMode::Recursive).map_err(|e| {
+                SjrError::Validation(format!("Failed to watch path '{}': {e}", abs.display()))
+            })?;
             watched_count += 1;
         }
     }

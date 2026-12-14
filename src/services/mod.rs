@@ -15,7 +15,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::Config;
-use crate::discovery::build::{apply_module_command, build_command, resolve_watch_backend, watch_command};
+use crate::discovery::build::{
+    apply_module_command, build_command, resolve_watch_backend, watch_command,
+};
 use crate::discovery::jars::find_jar;
 use crate::discovery::modules::{ModuleInfo, module_root, resolve_module};
 use crate::discovery::watch_paths::{infer_watch_paths, validate_watch_paths};
@@ -133,7 +135,12 @@ pub fn prepare_app_manager(
     if !allow_missing_jar && jar.is_none() {
         return Err(SjrError::NoRunnableJar("No runnable jar found".to_string()));
     }
-    let manager = AppManager::system(&project.root, &config.pid_file, &config.log_file, jar.clone());
+    let manager = AppManager::system(
+        &project.root,
+        &config.pid_file,
+        &config.log_file,
+        jar.clone(),
+    );
     Ok((manager, jar))
 }
 

@@ -141,9 +141,9 @@ impl ProcessHelper for SystemProcessHelper {
             cmd.process_group(0);
         }
 
-        let child = cmd.spawn().map_err(|e| {
-            SjrError::Validation(format!("Failed to spawn '{executable}': {e}"))
-        })?;
+        let child = cmd
+            .spawn()
+            .map_err(|e| SjrError::Validation(format!("Failed to spawn '{executable}': {e}")))?;
         Ok(child.id())
     }
 

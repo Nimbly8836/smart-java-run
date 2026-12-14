@@ -424,7 +424,14 @@ pub fn run(cli: Cli, start_dir: &Path, registry: &ProjectRegistry) -> i32 {
             running,
             prune,
             format,
-        } => run_list_command(&expand_path(start_dir), true, running, prune, format, registry),
+        } => run_list_command(
+            &expand_path(start_dir),
+            true,
+            running,
+            prune,
+            format,
+            registry,
+        ),
         Commands::Inspect {
             target,
             format,
@@ -521,14 +528,14 @@ pub fn run(cli: Cli, start_dir: &Path, registry: &ProjectRegistry) -> i32 {
                     eprintln!("--tail must be greater than 0");
                     return 1;
                 }
-                let (proj_root, log_path) = match logs::resolve_log_path(&root, log_target, registry)
-                {
-                    Ok(pair) => pair,
-                    Err(err) => {
-                        eprintln!("{err}");
-                        return 1;
-                    }
-                };
+                let (proj_root, log_path) =
+                    match logs::resolve_log_path(&root, log_target, registry) {
+                        Ok(pair) => pair,
+                        Err(err) => {
+                            eprintln!("{err}");
+                            return 1;
+                        }
+                    };
                 let status = Command::new("tail")
                     .args(["-n", &tail_n.to_string(), "-f"])
                     .arg(&log_path)

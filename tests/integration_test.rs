@@ -13,7 +13,12 @@ fn sjr_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_sjr"))
 }
 
-fn run_sjr(args: &[&str], cwd: &Path, registry: &Path, extra_env: &[(&str, &str)]) -> std::process::Output {
+fn run_sjr(
+    args: &[&str],
+    cwd: &Path,
+    registry: &Path,
+    extra_env: &[(&str, &str)],
+) -> std::process::Output {
     let mut cmd = Command::new(sjr_bin());
     cmd.args(args)
         .current_dir(cwd)
@@ -32,7 +37,11 @@ fn init_creates_minimal_config_with_directory_name_and_registers_project() {
     fs::create_dir_all(&proj).unwrap();
 
     let out = run_sjr(&["init"], &proj, &registry, &[]);
-    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let content = fs::read_to_string(proj.join("sjr.toml")).unwrap();
     assert!(content.contains("name = \"order-service\""));
@@ -61,13 +70,20 @@ fn inspect_reports_maven_reactor_watch_paths_and_jrebel_mapping_without_writing(
     fs::write(proj.join("sjr.toml"), "jrebel = true\n").unwrap();
 
     let out = run_sjr(&["inspect", "--format", "json"], &proj, &registry, &[]);
-    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let parsed: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(parsed["ok"], true);
     assert_eq!(parsed["data"]["project"]["name"], "multi-app");
     assert_eq!(parsed["data"]["watch"]["backend"], "sjr_native");
-    assert_eq!(parsed["data"]["watch"]["paths"], serde_json::json!(["biz/src/main/java"]));
+    assert_eq!(
+        parsed["data"]["watch"]["paths"],
+        serde_json::json!(["biz/src/main/java"])
+    );
     assert_eq!(parsed["data"]["jrebel"]["mapping"], "maven_classes");
     assert!(!proj.join("biz/target/classes/rebel.xml").exists());
 }
@@ -142,7 +158,12 @@ exec python3 -c "import socket, time; s = socket.socket(); s.setsockopt(socket.S
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut found_port = false;
     while Instant::now() < deadline {
-        let st = run_sjr(&["status", "orders", "--format", "json"], &elsewhere, &registry, &[]);
+        let st = run_sjr(
+            &["status", "orders", "--format", "json"],
+            &elsewhere,
+            &registry,
+            &[],
+        );
         if st.status.success() {
             let v: Value = serde_json::from_slice(&st.stdout).unwrap();
             if v["data"]["app"]["status"] == "running"
@@ -156,7 +177,10 @@ exec python3 -c "import socket, time; s = socket.socket(); s.setsockopt(socket.S
         }
         thread::sleep(Duration::from_millis(100));
     }
-    assert!(found_port, "expected live listening TCP port to be detected");
+    assert!(
+        found_port,
+        "expected live listening TCP port to be detected"
+    );
 
     // Verify `sjr ps --running --prune --format json` shows live listening port and prunes deleted project
     let ps = run_sjr(
@@ -203,7 +227,10 @@ exec python3 -c "import socket, time; s = socket.socket(); s.setsockopt(socket.S
     // Confirm status is now stopped
     let final_status = run_sjr(&["status", "orders"], &elsewhere, &registry, &[]);
     assert!(final_status.status.success());
-    assert_eq!(String::from_utf8_lossy(&final_status.stdout).trim(), "stopped");
+    assert_eq!(
+        String::from_utf8_lossy(&final_status.stdout).trim(),
+        "stopped"
+    );
 }
 
 #[test]

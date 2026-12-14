@@ -191,7 +191,10 @@ pub fn safe_relative_path(path: &Path, root: &Path) -> Option<String> {
             return None;
         }
         cursor.push(component.as_os_str());
-        if cursor.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        if cursor
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+        {
             return None;
         }
     }

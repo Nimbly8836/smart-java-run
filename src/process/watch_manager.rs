@@ -46,12 +46,7 @@ impl WatchManager<'static> {
 }
 
 impl<'a> WatchManager<'a> {
-    pub fn new(
-        root: &Path,
-        pid_file: &str,
-        log_file: &str,
-        helper: &'a dyn ProcessHelper,
-    ) -> Self {
+    pub fn new(root: &Path, pid_file: &str, log_file: &str, helper: &'a dyn ProcessHelper) -> Self {
         let root_path = expand_path(root);
         let pid_path = resolve_in_root(&root_path, pid_file);
         let log_path = resolve_in_root(&root_path, log_file);

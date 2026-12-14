@@ -117,7 +117,11 @@ fn collect_directory_items(
                 Some(item)
             }
             Err(err) => {
-                warnings.push(format!("Unable to list {}: {}", project.root.display(), err));
+                warnings.push(format!(
+                    "Unable to list {}: {}",
+                    project.root.display(),
+                    err
+                ));
                 None
             }
         })
@@ -180,7 +184,11 @@ fn collect_global_items(
                 items.push(item);
             }
             Err(err) => {
-                warnings.push(format!("Unable to list {}: {}", project.root.display(), err));
+                warnings.push(format!(
+                    "Unable to list {}: {}",
+                    project.root.display(),
+                    err
+                ));
             }
         }
     }
@@ -267,7 +275,9 @@ fn item_from_process_entries(entries: &[GlobalProcessEntry]) -> ProjectListItem 
     let app_entry = entries.iter().find(|e| e.entry_type == "app");
     let watch_entry = entries.iter().find(|e| e.entry_type == "watch");
     let primary = app_entry.or(watch_entry).unwrap_or(&entries[0]);
-    let app_status = app_entry.map(|e| e.status).unwrap_or(ManagedStatus::Stopped);
+    let app_status = app_entry
+        .map(|e| e.status)
+        .unwrap_or(ManagedStatus::Stopped);
     let watch_status = watch_entry
         .map(|e| e.status)
         .unwrap_or(ManagedStatus::Stopped);
