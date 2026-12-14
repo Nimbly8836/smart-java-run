@@ -90,10 +90,10 @@ impl Project {
                     return true;
                 }
                 let name = e.file_name().to_string_lossy();
-                !matches!(
-                    name.as_ref(),
-                    ".git" | "target" | "build" | "node_modules" | ".sjr"
-                )
+                if e.file_type().is_dir() && name.starts_with('.') {
+                    return false;
+                }
+                !matches!(name.as_ref(), "target" | "build" | "node_modules")
             })
             .flatten()
         {
@@ -219,9 +219,11 @@ mod tests {
         fs::create_dir_all(root.join("a")).expect("mkdir");
         fs::create_dir_all(root.join("b")).expect("mkdir");
         fs::create_dir_all(root.join("target/ignored")).expect("mkdir");
+        fs::create_dir_all(root.join("a/.worktrees/feature")).expect("mkdir");
         fs::write(root.join("a/sjr.toml"), "").expect("write");
         fs::write(root.join("b/sjr.toml"), "").expect("write");
         fs::write(root.join("target/ignored/sjr.toml"), "").expect("write");
+        fs::write(root.join("a/.worktrees/feature/sjr.toml"), "").expect("write");
 
         let found = Project::find_all(root);
         assert_eq!(found.len(), 2);
