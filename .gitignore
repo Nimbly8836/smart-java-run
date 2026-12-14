@@ -56,6 +56,9 @@ build-iPhoneSimulator/
 # Used by RuboCop. Remote config files pulled in from inherit_from directive.
 # .rubocop-https?--*
 
+# Rust build artifacts
+/target
+
 # SJR runtime state and logs
 .sjr/
 

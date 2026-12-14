@@ -1,0 +1,13 @@
+pub mod cli;
+pub mod command;
+pub mod config;
+pub mod discovery;
+pub mod env;
+pub mod error;
+pub mod jrebel;
+pub mod mcp;
+pub mod process;
+pub mod project;
+pub mod registry;
+pub mod services;
+pub mod watcher;

@@ -1,0 +1,27 @@
+[package]
+name = "smart-java-run"
+version = "0.2.0"
+edition = "2024"
+description = "Lightweight CLI and MCP server for running and managing Spring Boot applications"
+license = "MIT"
+
+[[bin]]
+name = "sjr"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+dotenvy = "0.15"
+libc = "0.2"
+notify = "8"
+roxmltree = "0.20"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+shlex = "1"
+thiserror = "2"
+toml = "0.8"
+walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"
