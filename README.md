@@ -35,7 +35,8 @@ git clone https://github.com/Nimbly8836/smart-java-run.git
 cd smart-java-run
 cargo build --release
 mkdir -p ~/.local/bin
-cp target/release/sjr target/release/sjr-mcp ~/.local/bin/
+install -m 755 target/release/sjr ~/.local/bin/sjr
+install -m 755 target/release/sjr-mcp ~/.local/bin/sjr-mcp
 sjr --help
 ```
 
@@ -49,17 +50,17 @@ sjr --help
 ## Commands
 
 ```sh
-sjr init [TARGET] [--mode smart|basic] [--overwrite]
-sjr start [TARGET] [--daemon|--foreground] [--jar PATH] [--module MODULE] [--profile NAME] [--jrebel] [--watch|--no-watch] [--watch-backend BACKEND]
-sjr stop [TARGET] [--force]
-sjr restart [TARGET] [--jar PATH] [--module MODULE] [--profile NAME] [--jrebel] [--watch|--no-watch] [--watch-backend BACKEND]
-sjr list [PATH] [--global|-g|--all|-a] [--running] [--prune] [--format text|json]
-sjr ps [--running] [--prune] [--format text|json]
-sjr inspect [TARGET] [--format text|json] [--module MODULE] [--jar PATH] [--watch-backend BACKEND]
-sjr status [TARGET] [--format text|json]
-sjr logs [TARGET] [--watch] [--tail LINES] [--level LEVEL] [--follow]
+sjr init [TARGET] [-m|--mode smart|basic] [-f|--overwrite]
+sjr start [TARGET] [-d|--daemon|-f|--foreground] [-j|--jar PATH] [-m|--module MODULE] [-p|--profile NAME] [-r|--jrebel] [-w|--watch|--no-watch] [--watch-backend BACKEND]
+sjr stop [TARGET] [-f|--force]
+sjr restart [TARGET] [-j|--jar PATH] [-m|--module MODULE] [-p|--profile NAME] [-r|--jrebel] [-w|--watch|--no-watch] [--watch-backend BACKEND]
+sjr list [PATH] [-g|--global|-a|--all] [-r|--running] [--prune] [-f|--format text|json]
+sjr ps [-r|--running] [--prune] [-f|--format text|json]
+sjr inspect [TARGET] [-f|--format text|json] [-m|--module MODULE] [-j|--jar PATH] [--watch-backend BACKEND]
+sjr status [TARGET] [-f|--format text|json]
+sjr logs [TARGET] [-w|--watch] [-n|--tail LINES] [-l|--level LEVEL] [-f|--follow]
 sjr update [TARGET]
-sjr version
+sjr version   # or sjr -V / --version
 sjr mcp
 ```
 

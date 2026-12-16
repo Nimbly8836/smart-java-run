@@ -20,8 +20,8 @@ use crate::services::{ServiceResponse, resolve_target_dir};
 #[derive(Debug, Parser)]
 #[command(
     name = "sjr",
-    about = "Lightweight CLI and MCP server for running and managing Spring Boot applications",
-    disable_version_flag = true
+    version,
+    about = "Lightweight CLI and MCP server for running and managing Spring Boot applications"
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -40,21 +40,21 @@ pub enum Commands {
     Start {
         /// Optional project directory path or registered project name
         target: Option<String>,
-        #[arg(long, conflicts_with = "foreground")]
+        #[arg(short = 'd', long, conflicts_with = "foreground")]
         daemon: bool,
-        #[arg(long, conflicts_with = "daemon")]
+        #[arg(short = 'f', long, conflicts_with = "daemon")]
         foreground: bool,
-        #[arg(long)]
+        #[arg(short = 'r', long)]
         jrebel: bool,
-        #[arg(long, conflicts_with = "no_watch")]
+        #[arg(short = 'w', long, conflicts_with = "no_watch")]
         watch: bool,
         #[arg(long = "no-watch", conflicts_with = "watch")]
         no_watch: bool,
-        #[arg(long)]
+        #[arg(short = 'p', long)]
         profile: Option<String>,
-        #[arg(long)]
+        #[arg(short = 'j', long)]
         jar: Option<String>,
-        #[arg(long)]
+        #[arg(short = 'm', long)]
         module: Option<String>,
         #[arg(long = "watch-backend")]
         watch_backend: Option<String>,
@@ -63,24 +63,24 @@ pub enum Commands {
     Stop {
         /// Optional project directory path or registered project name
         target: Option<String>,
-        #[arg(long)]
+        #[arg(short = 'f', long)]
         force: bool,
     },
     /// Build, stop, and start the app
     Restart {
         /// Optional project directory path or registered project name
         target: Option<String>,
-        #[arg(long)]
+        #[arg(short = 'r', long)]
         jrebel: bool,
-        #[arg(long, conflicts_with = "no_watch")]
+        #[arg(short = 'w', long, conflicts_with = "no_watch")]
         watch: bool,
         #[arg(long = "no-watch", conflicts_with = "watch")]
         no_watch: bool,
-        #[arg(long)]
+        #[arg(short = 'p', long)]
         profile: Option<String>,
-        #[arg(long)]
+        #[arg(short = 'j', long)]
         jar: Option<String>,
-        #[arg(long)]
+        #[arg(short = 'm', long)]
         module: Option<String>,
         #[arg(long = "watch-backend")]
         watch_backend: Option<String>,
@@ -91,31 +91,31 @@ pub enum Commands {
         path: Option<String>,
         #[arg(short = 'g', long = "global", short_alias = 'a', alias = "all")]
         global: bool,
-        #[arg(long)]
+        #[arg(short = 'r', long)]
         running: bool,
         #[arg(long)]
         prune: bool,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+        #[arg(short = 'f', long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
     },
     /// Shortcut for `sjr list --global`
     Ps {
-        #[arg(long)]
+        #[arg(short = 'r', long)]
         running: bool,
         #[arg(long)]
         prune: bool,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+        #[arg(short = 'f', long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
     },
     /// Show project, JAR, build, watch, and JRebel plan
     Inspect {
         /// Optional project directory path or registered project name
         target: Option<String>,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+        #[arg(short = 'f', long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
-        #[arg(long)]
+        #[arg(short = 'm', long)]
         module: Option<String>,
-        #[arg(long)]
+        #[arg(short = 'j', long)]
         jar: Option<String>,
         #[arg(long = "watch-backend")]
         watch_backend: Option<String>,
@@ -124,7 +124,7 @@ pub enum Commands {
     Status {
         /// Optional project directory path or registered project name
         target: Option<String>,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+        #[arg(short = 'f', long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
     },
     /// Show app or watcher logs
@@ -132,22 +132,25 @@ pub enum Commands {
         /// Optional project directory path or registered project name
         target: Option<String>,
         /// Show watcher logs instead of app logs
-        #[arg(long)]
+        #[arg(short = 'w', long)]
         watch: bool,
-        #[arg(long)]
+        /// Show only the last N lines
+        #[arg(short = 'n', long)]
         tail: Option<usize>,
-        #[arg(long)]
+        /// Filter log lines by level (case-insensitive)
+        #[arg(short = 'l', long)]
         level: Option<String>,
-        #[arg(long)]
+        /// Follow log output continuously
+        #[arg(short = 'f', long)]
         follow: bool,
     },
     /// Write a minimal sjr.toml
     Init {
         /// Optional target project directory
         target: Option<String>,
-        #[arg(long, default_value = "smart")]
+        #[arg(short = 'm', long, default_value = "smart")]
         mode: String,
-        #[arg(long)]
+        #[arg(short = 'f', long)]
         overwrite: bool,
     },
     /// Validate an existing sjr.toml (defaults are built-in)
@@ -762,5 +765,81 @@ fn print_error(res: &ServiceResponse) {
         eprintln!("{}", err.message);
     } else {
         eprintln!("Command failed");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn cli_definition_has_no_flag_conflicts() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn parses_common_short_flags() {
+        let logs = Cli::try_parse_from(["sjr", "logs", "-w", "-f", "-n", "100", "-l", "ERROR", "orders"])
+            .expect("parse logs short flags");
+        match logs.command {
+            Some(Commands::Logs {
+                target,
+                watch,
+                tail,
+                level,
+                follow,
+            }) => {
+                assert_eq!(target.as_deref(), Some("orders"));
+                assert!(watch);
+                assert!(follow);
+                assert_eq!(tail, Some(100));
+                assert_eq!(level.as_deref(), Some("ERROR"));
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+
+        let start = Cli::try_parse_from([
+            "sjr", "start", "-d", "-r", "-w", "-p", "dev", "-m", "api", "-j", "app.jar",
+        ])
+        .expect("parse start short flags");
+        match start.command {
+            Some(Commands::Start {
+                daemon,
+                jrebel,
+                watch,
+                profile,
+                module,
+                jar,
+                ..
+            }) => {
+                assert!(daemon);
+                assert!(jrebel);
+                assert!(watch);
+                assert_eq!(profile.as_deref(), Some("dev"));
+                assert_eq!(module.as_deref(), Some("api"));
+                assert_eq!(jar.as_deref(), Some("app.jar"));
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+
+        let stop = Cli::try_parse_from(["sjr", "stop", "-f", "orders"]).expect("parse stop -f");
+        assert!(matches!(
+            stop.command,
+            Some(Commands::Stop {
+                target: Some(_),
+                force: true
+            })
+        ));
+
+        let ps = Cli::try_parse_from(["sjr", "ps", "-r", "-f", "json"]).expect("parse ps short flags");
+        assert!(matches!(
+            ps.command,
+            Some(Commands::Ps {
+                running: true,
+                format: OutputFormat::Json,
+                ..
+            })
+        ));
     }
 }
